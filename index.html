@@ -1,0 +1,3311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>SAM TIME TRACKER</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Time Tracker">
+<meta name="theme-color" content="#1b3a5c">
+<link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&display=swap" rel="stylesheet">
+<script>try{var _t=localStorage.getItem('stt_theme')||'auto';document.documentElement.dataset.theme=(_t==='dark'||(_t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches))?'dark':'light';}catch(e){}</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root { --top-h: calc(52px + env(safe-area-inset-top, 0px)); }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; font-size: 13px; background: #f0f2f5; color: #222; }
+  button, input, select, textarea { font-family: inherit; }
+  button:focus-visible, .todo-pill:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+
+  /* ── Top bar ── */
+  #topbar {
+    position: sticky; top: 0; z-index: 200;
+    background: #1b3a5c; color: #fff;
+    display: flex; align-items: center; gap: 10px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; height: var(--top-h);
+  }
+  #topbar h1 { font-size: 15px; letter-spacing: .04em; }
+  .nav-btn {
+    background: rgba(255,255,255,.18); color: #fff;
+    border: none; padding: 5px 11px; border-radius: 4px;
+    cursor: pointer; font-size: 13px;
+  }
+  .nav-btn:hover { background: rgba(255,255,255,.3); }
+  #dateInput {
+    background: rgba(255,255,255,.15); color: #fff;
+    border: 1px solid rgba(255,255,255,.3); border-radius: 4px;
+    padding: 4px 8px; font-size: 13px;
+  }
+  #dateInput::-webkit-calendar-picker-indicator { filter: invert(1); }
+  #todayBtn {
+    background: rgba(255,255,255,.12); color: #fff;
+    border: 1px solid rgba(255,255,255,.3); border-radius: 4px;
+    padding: 4px 9px; font-size: 12px; cursor: pointer;
+  }
+  #todayBtn:hover { background: rgba(255,255,255,.25); }
+  #todayBtn:not(.is-today) { background: #fbbf24; border-color: #fbbf24; color: #1b3a5c; font-weight: bold; }
+  #todayBtn.is-today { opacity: .45; cursor: default; }
+  #dayName { font-size: 12px; color: rgba(255,255,255,.7); white-space: nowrap; }
+  #totalWrap { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 120px; }
+  #totalDisplay {
+    font-size: 17px; font-weight: bold; text-align: right; transition: color .2s; white-space: nowrap;
+  }
+  #totalDisplay.done { color: #4ade80; }
+  #totalBar { width: 100%; height: 4px; background: rgba(255,255,255,.18); border-radius: 2px; overflow: hidden; }
+  #totalFill { height: 100%; width: 0; background: #60a5fa; border-radius: 2px; transition: width .3s ease; }
+  #totalFill.done { background: #4ade80; }
+  /* Sync badge: always visible in the top right, so you can tell at a glance whether the other device has your latest */
+  #syncIndicator {
+    display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto;
+    font-size: 11px; font-weight: bold; color: rgba(255,255,255,.85); white-space: nowrap;
+    background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); border-radius: 12px; padding: 3px 10px 3px 8px; cursor: pointer;
+  }
+  #syncIndicator:hover { background: rgba(255,255,255,.22); }
+  #syncIndicator .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; flex-shrink: 0; }
+  #syncIndicator.st-ok .sync-dot { background: #4ade80; }
+  #syncIndicator.st-pending .sync-dot { background: #fbbf24; }
+  #syncIndicator.st-syncing .sync-dot { background: #60a5fa; animation: syncPulse 1s ease-in-out infinite; }
+  #syncIndicator.st-error { color: #fecaca; }
+  #syncIndicator.st-error .sync-dot { background: #f87171; }
+  #syncIndicator.st-offline .sync-dot { background: #94a3b8; box-shadow: 0 0 0 2px rgba(148,163,184,.35); }
+  #syncIndicator.st-local { color: rgba(255,255,255,.6); }
+  @keyframes syncPulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { #syncIndicator.st-syncing .sync-dot { animation: none; } }
+  #quoteDisplay {
+    font-family: 'Permanent Marker', cursive;
+    font-size: 13px; font-style: normal; color: rgba(255,255,100,.85);
+    flex: 1; text-align: center; line-height: 1.3;
+    transition: opacity .6s ease; cursor: default; letter-spacing: .02em;
+    /* long lines wrap onto a second line instead of being cut off with "..." */
+    line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  }
+  #quoteDisplay.fade { opacity: 0; }
+
+  /* Mid-size screens (small laptops, tablets): give the quote room by dropping the weekday name and the Prev/Next words */
+  @media (min-width: 641px) and (max-width: 1100px) {
+    #dayName, .nav-lbl { display: none; }
+    #quoteDisplay { font-size: 12px; }
+  }
+  @media (min-width: 641px) and (max-width: 900px) { #topbar h1 { display: none; } }
+
+  /* ── App tab bar ── */
+  #appTabBar {
+    position: sticky; top: var(--top-h); z-index: 150; height: 40px;
+    display: flex; align-items: flex-end;
+    background: #f0f2f5; border-bottom: 2px solid #1b3a5c;
+    padding: 0 16px;
+  }
+  .app-tab-btn {
+    padding: 6px 20px 8px; font-size: 13px; font-weight: bold;
+    border: none; background: none; cursor: pointer; color: #666;
+    border-bottom: 3px solid transparent; margin-bottom: -2px;
+  }
+  .app-tab-btn.active { color: #1b3a5c; border-bottom-color: #1b3a5c; }
+  .app-tab-btn:hover:not(.active) { color: #444; background: rgba(0,0,0,.04); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* ── Controls ── */
+  #controls {
+    position: sticky; top: calc(var(--top-h) + 40px); z-index: 100;
+    background: #fff; border-bottom: 1px solid #dde;
+    padding: 6px 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .ctrl-btn {
+    font-size: 12px; padding: 4px 10px; border-radius: 4px;
+    cursor: pointer; border: 1px solid #ccc; background: #fff;
+  }
+  .ctrl-btn:hover:not(:disabled) { background: #f5f5f5; }
+  .ctrl-btn:disabled { opacity: .4; cursor: default; }
+  .ctrl-btn.primary { background: #1b3a5c; color: #fff; border-color: #1b3a5c; }
+  .ctrl-btn.primary:hover { background: #24507e; }
+  .ctrl-btn.danger { border-color: #cc3333; color: #cc3333; }
+  .ctrl-btn.danger:hover { background: #fff0f0; }
+  #rangeDisplay {
+    font-size: 12px; color: #444; font-weight: bold;
+    padding: 4px 6px; border-radius: 4px;
+    background: #f0f2f5; border: 1px solid #dde;
+    white-space: nowrap; min-width: 140px; text-align: center;
+    cursor: pointer;
+  }
+  #rangeDisplay:hover { background: #e8eaf0; }
+  #controls-sep { width: 1px; height: 20px; background: #dde; margin: 0 2px; }
+  #addClientForm:not([hidden]) { display: flex; gap: 6px; align-items: center; }
+  #addClientInp { border: 1px solid #2563eb; border-radius: 4px; padding: 4px 8px; font-size: 12px; width: 180px; }
+  #addClientInp:focus { outline: none; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+  #dayInfo { font-size: 11px; color: #999; margin-left: auto; }
+  .jump-link { background: none; border: none; color: #2563eb; font-size: 12px; cursor: pointer; padding: 4px 6px; border-radius: 4px; }
+  .jump-link:hover { background: #eff6ff; }
+
+  /* ── Grid ── */
+  #tableWrap { overflow: auto; max-height: calc(100vh - var(--top-h) - 40px - var(--ctl-h, 40px)); background: #fff; }
+  #tableWrap table { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; min-width: calc(160px + var(--cols, 8) * 64px); }
+
+  thead th {
+    position: sticky; top: 0; z-index: 50;
+    background: #1b3a5c; color: #fff;
+    padding: 6px 14px 6px 4px; font-size: 11px; line-height: 1.2; border-right: 1px solid #2a4e78;
+    text-align: center; vertical-align: bottom;
+  }
+  thead th.time-hdr { width: 104px; text-align: right; padding: 6px 8px; left: 0; z-index: 60; }
+  thead th.total-hdr { width: 56px; padding-right: 4px; }
+  /* Drag a client header sideways to reorder the columns */
+  thead th.client-hdr { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  thead th.client-hdr:hover { background: #24507e; }
+  thead th.client-hdr:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; }
+  thead th.client-hdr.col-lifted { background: #2a4e78; opacity: .5; }
+  td.col-src { opacity: .4; }
+  body.col-reordering, body.col-reordering * { cursor: grabbing !important; user-select: none !important; }
+  #colGhost {
+    position: fixed; z-index: 1000; pointer-events: none; transform: translateX(-50%) rotate(-1.5deg);
+    background: #2563eb; color: #fff; font-size: 12px; font-weight: bold; padding: 7px 12px; border-radius: 8px;
+    max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 8px 22px rgba(0,0,0,.35);
+  }
+  #colDropBar { position: fixed; z-index: 999; width: 4px; margin-left: -2px; border-radius: 2px; background: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.22); pointer-events: none; }
+  .hdr-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .rm-btn {
+    position: absolute; top: 2px; right: 1px; background: none; border: none; color: #fff;
+    font-size: 10px; line-height: 1; padding: 2px 3px; border-radius: 3px; cursor: pointer; opacity: 0; transition: opacity .12s;
+  }
+  thead th:hover .rm-btn, .rm-btn:focus-visible { opacity: .6; }
+  .rm-btn:hover { opacity: 1 !important; color: #fca5a5; background: rgba(255,255,255,.12); }
+  @media (hover: none) { .rm-btn { opacity: .45; } }
+
+  tbody tr.overnight { background: #f8f8f8; }
+  tbody tr.working         { background: #fff; }
+  tbody tr.working:hover { background: #f3f7fe; }
+  tbody.dragging { cursor: cell; user-select: none; }
+
+  td { border-right: 1px solid #eef0f3; border-bottom: 1px solid #eef0f3; padding: 0 3px; height: 22px; text-align: center; font-size: 11px; }
+  tbody tr.hour-start td { border-top: 2px solid #9ca7b6; }
+  td.time-cell {
+    position: sticky; left: 0; z-index: 30; background: inherit;
+    text-align: right; padding-right: 8px; color: #b4bcc8; white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  tr.hour-start td.time-cell { color: #334155; font-weight: bold; }
+  tr.now-row td.time-cell { box-shadow: inset 3px 0 0 #dc2626; }   /* the time label itself keeps its normal gray; only a thin red marker flags the current row */
+  /* Red "now" line: moves down through the slot minute by minute, like a clock hand */
+  #tableWrap { position: relative; }
+  /* No z-index here on purpose: the line runs over the grid but behind the sticky time column, so the gray times always stay
+     readable; only the tag (z-index below) sits on top of that column. */
+  #nowLine { position: absolute; left: 0; top: 0; height: 0; border-top: 2px solid #dc2626; pointer-events: none; display: none; }
+  /* The tag's red arrow is drawn by ::before (clipped to the arrow shape); ::after is a short red stem from the arrow tip
+     across the sticky time column, so the line visibly starts at the arrow instead of leaving a gap. */
+  #nowTag {
+    display: block; position: sticky; left: 3px; z-index: 36; width: max-content; margin-top: -8px;
+    height: 14px; line-height: 14px; box-sizing: border-box; color: #fff; font-size: 9.5px; font-weight: bold; letter-spacing: .01em;
+  }
+  #nowTag::before {
+    content: attr(data-full); display: block; height: 14px; padding: 0 9px 0 5px; background: #dc2626;
+    clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 0 100%);
+  }
+  #nowTag::after { content: ''; position: absolute; left: calc(100% - 1px); top: 6px; width: 120px; height: 2px; background: #dc2626; }
+  td.client-cell { cursor: pointer; position: relative; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  td.client-cell.touch-held { outline: 2px solid #2563eb; outline-offset: -2px; background: #dbeafe; }
+  td.client-cell:hover:not(.sel) { background: #dbeafe; }
+  td.client-cell.sel { background: #2563eb; border-bottom-color: #2563eb; border-right-color: #fff; }
+  td.client-cell.sel.no-task { background: #93b4f5; border-bottom-color: #93b4f5; }
+  tbody tr.hour-start td.client-cell.sel:not(.run-start) { border-top-color: #2563eb; }
+  tbody tr.hour-start td.client-cell.sel.no-task:not(.run-start) { border-top-color: #93b4f5; }
+  td.client-cell.sel.run-end { border-bottom: 2px solid #fff; }
+  /* A block that ends at the top of an hour runs right up to the gray hour line (it already separates blocks) */
+  td.client-cell.sel.run-end.hour-end { border-bottom: 2px solid #2563eb; }
+  td.client-cell.sel.no-task.run-end.hour-end { border-bottom-color: #93b4f5; }
+  td.client-cell.sel:hover { filter: brightness(1.08); }
+  /* Label sits in a block's first cell and wraps down over the rest of the block */
+  .cell-lbl {
+    position: absolute; z-index: 1; left: 5px; right: 4px; top: 4px;
+    max-height: calc(var(--run, 1) * 22px - 6px); overflow: hidden;
+    font-size: 10.5px; line-height: 13px; color: #fff; text-align: left; pointer-events: none; overflow-wrap: anywhere;
+  }
+  .cell-lbl.single { top: 0; line-height: 21px; white-space: nowrap; text-overflow: ellipsis; }
+  td.no-task .cell-lbl { color: #1e3a8a; font-style: italic; opacity: .75; }
+  td.total-cell { color: #b4bcc8; }
+
+  tfoot td {
+    position: sticky; bottom: 0; z-index: 40;
+    background: #eef2f7; font-weight: bold; height: auto;
+    border-top: 2px solid #1b3a5c; padding: 6px 4px; font-size: 12px; text-align: center;
+  }
+  tfoot td:first-child { text-align: right; padding-right: 8px; left: 0; z-index: 45; }
+  tfoot td.zero { color: #c0c7d2; font-weight: normal; }
+
+  /* ── Graveyard-shift easter egg ── */
+  /* All the pop-ups (this one and the other easter eggs) stack here, under the header */
+  #eggStack {
+    position: fixed; left: 50%; top: calc(var(--top-h) + 10px); transform: translateX(-50%); z-index: 950;
+    display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 24px); pointer-events: none;
+  }
+  #graveyardPop[hidden] { display: none; }
+  #graveyardPop {
+    transform: translateY(-24px); opacity: 0; pointer-events: none; transition: opacity .25s, transform .3s cubic-bezier(.2,.9,.3,1.2);
+    display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px);
+    background: linear-gradient(180deg, #1e1b3a, #14122b); color: #f3f0ff; padding: 8px 10px 8px 8px; border-radius: 14px;
+    border: 1px solid #3b3566; box-shadow: 0 12px 32px rgba(10, 8, 30, .45);
+  }
+  #graveyardPop.show { opacity: 1; transform: none; pointer-events: auto; }
+  #graveyardPop .gy-img { display: block; width: 120px; height: 90px; flex-shrink: 0; border-radius: 9px; background: #2a2650; }
+  #graveyardPop .gy-text { font-size: 14px; font-weight: bold; line-height: 1.3; }
+  #graveyardPop .gy-x { background: none; border: none; color: #a8a2d6; font-size: 14px; cursor: pointer; padding: 4px 6px; border-radius: 6px; align-self: flex-start; }
+  #graveyardPop .gy-x:hover { color: #fff; background: rgba(255,255,255,.1); }
+
+  /* ── Toast ── */
+  #toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 900;
+    transform: translate(-50%, 16px); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+    display: flex; align-items: center; gap: 16px; max-width: calc(100vw - 24px);
+    background: #1f2937; color: #fff; font-size: 13px; padding: 10px 14px; border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.25);
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #toast button { background: none; border: none; color: #93c5fd; font-weight: bold; font-size: 13px; cursor: pointer; padding: 2px 4px; }
+
+  /* ── Task popover ── */
+  #taskPopover {
+    display: none; position: fixed; z-index: 500;
+    background: #fff; border: 1px solid #d1d5db; border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(0,0,0,.15); min-width: 170px; max-width: 260px;
+    padding: 4px 0; max-height: calc(100vh - 16px); overflow-x: hidden; overflow-y: auto;
+  }
+  .pop-header { padding: 6px 12px 5px; font-size: 11px; font-weight: bold; color: #1b3a5c; border-bottom: 1px solid #f0f0f0; }
+  .pop-opt {
+    display: block; width: 100%; text-align: left;
+    padding: 7px 12px; background: none; border: none;
+    cursor: pointer; font-size: 12px; color: #333; font-family: inherit;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .pop-opt:hover { background: #f0f6ff; color: #1d4ed8; }
+  .pop-opt.is-sel { color: #2563eb; font-weight: bold; background: #eff6ff; }
+  .pop-opt.is-sel::before { content: '✓ '; }
+  .pop-sep { height: 1px; background: #f0f0f0; margin: 3px 0; }
+  .pop-clear { color: #888; }
+  .pop-clear:hover { background: #fef2f2; color: #cc3333; }
+  .pop-saved-row { display: flex; align-items: center; gap: 0; }
+  .pop-saved-row .pop-opt { flex: 1; border-radius: 0; }
+  .pop-saved-del { background: none; border: none; cursor: pointer; color: #ddd; font-size: 13px; padding: 5px 8px; line-height: 1; flex-shrink: 0; border-radius: 0 4px 4px 0; }
+  .pop-saved-del:hover { color: #cc3333; background: #fef2f2; }
+
+  /* ── Descriptions ── */
+  #descSection { margin: 8px 0 0; background: #fff; padding: 14px 16px 20px; }
+  #descSection h2 { font-size: 13px; font-weight: bold; color: #1b3a5c; margin-bottom: 10px; }
+  .desc-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+  .desc-label { min-width: 160px; font-size: 12px; font-weight: bold; line-height: 1.4; }
+  .desc-label small { font-weight: normal; color: #888; display: block; }
+  .regen-btn {
+    display: inline-block; margin-top: 3px;
+    background: none; border: 1px solid #bfdbfe; border-radius: 3px;
+    color: #2563eb; font-size: 11px; padding: 1px 6px; cursor: pointer;
+  }
+  .regen-btn:hover { background: #eff6ff; }
+  .desc-textarea {
+    flex: 1; border: 1px solid #ddd; border-radius: 4px;
+    padding: 5px 8px; font-size: 12px; font-family: inherit;
+    resize: vertical; min-height: 32px; line-height: 1.4;
+  }
+  .desc-textarea.auto-mode { border-color: #bfdbfe; background: #f8fbff; }
+  .desc-textarea:focus { outline: none; border-color: #2563eb; }
+  .char-count { font-size: 10px; color: #bbb; width: 44px; padding-top: 8px; text-align: right; flex-shrink: 0; }
+  .char-count.over { color: #dc2626; font-weight: bold; }
+  .desc-textarea.over-limit { border-color: #dc2626 !important; background: #fff5f5; }
+  .desc-more { background: none; border: none; color: #2563eb; font-size: 12px; cursor: pointer; padding: 4px 0; }
+  .desc-more:hover { text-decoration: underline; }
+  .desc-empty { font-size: 12px; color: #999; font-style: italic; margin-bottom: 6px; }
+
+  /* ── Burn Rate ── */
+  #burnSection { margin: 8px 0 0; background: #fff; padding: 14px 16px 18px; }
+  .burn-hdr { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+  .burn-hdr strong { font-size: 13px; font-weight: bold; color: #1b3a5c; }
+  .burn-hdr span { font-size: 11px; color: #888; }
+  .burn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  /* Drag a burn rate box to reorder; the first ones are the ones you see first */
+  .burn-card { padding: 8px 10px; margin: -8px -10px; border-radius: 8px; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background .12s; }
+  .burn-card:hover { background: #f3f6fb; }
+  .burn-card:focus-visible { outline: 2px solid #2563eb; outline-offset: 0; }
+  .burn-card.burn-lifted { opacity: .35; }
+  .burn-hint { font-style: normal; font-weight: normal; font-size: 11px; color: #aaa; margin-left: 4px; }
+  .burn-hint i { font-style: normal; }
+  .burn-hint .hint-touch { display: none; }
+  @media (hover: none) { .burn-hint .hint-mouse { display: none; } .burn-hint .hint-touch { display: inline; } }
+  #burnGhost { position: fixed; z-index: 1000; pointer-events: none; transform: translate(-50%, -50%) rotate(-1.5deg); background: #2563eb; color: #fff; font-size: 12px; font-weight: bold; padding: 7px 12px; border-radius: 8px; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+  #burnDropBar { position: fixed; z-index: 999; width: 4px; margin-left: -2px; border-radius: 2px; background: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.22); pointer-events: none; }
+  .burn-card-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; font-weight: bold; margin-bottom: 5px; }
+  .burn-card-label span { font-weight: normal; color: #666; font-size: 11px; }
+  .burn-card-label span.over { color: #dc2626; font-weight: bold; }
+  .burn-track { position: relative; height: 9px; background: #e5e7eb; border-radius: 5px; overflow: hidden; }
+  .burn-pace { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #1b3a5c; opacity: .55; }
+  .burn-fill { height: 100%; border-radius: 5px; transition: width .4s ease; background: #3b82f6; }
+  .burn-fill.done { background: #16a34a; }
+  .burn-fill.warn { background: #f59e0b; }
+  .burn-pct { font-size: 10px; color: #999; text-align: right; margin-top: 3px; }
+  .burn-pct.behind { color: #b45309; }
+  .pace-chip { font-weight: bold; padding: 0 5px; border-radius: 8px; background: #eef2f7; color: #475569; }
+  .pace-chip.pace-ahead { background: #dcfce7; color: #15803d; }
+  .pace-chip.pace-behind { background: #fef3c7; color: #b45309; }
+  .pace-chip.pace-over { background: #fee2e2; color: #b91c1c; }
+  .burn-proj { font-size: 10px; color: #64748b; text-align: right; margin-top: 1px; }
+
+  /* ── Export bar ── */
+  #exportBar { background: #fff; border-top: 1px solid #eee; padding: 10px 16px; display: flex; gap: 8px; margin-top: 8px; }
+
+  /* ── To-Do Tab ── */
+  #todoSection { padding: 16px; }
+  #todoClientPills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .todo-pill { padding: 5px 14px; border-radius: 20px; font-size: 12px; cursor: pointer; border: 1px solid #ccc; background: #fff; white-space: nowrap; }
+  .todo-pill.active { background: #1b3a5c; color: #fff; border-color: #1b3a5c; }
+  .todo-pill:hover:not(.active) { background: #f0f0f0; }
+  .pill-count { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #e5e7eb; color: #555; font-size: 10px; font-weight: bold; line-height: 16px; text-align: center; }
+  .todo-pill.active .pill-count { background: rgba(255,255,255,.22); color: #fff; }
+  #todoContent { background: #fff; border-radius: 6px; padding: 16px; }
+  #todoContent h3 { font-size: 14px; color: #1b3a5c; margin-bottom: 4px; }
+  .todo-subtitle { font-size: 11px; color: #999; margin-bottom: 12px; }
+  .todo-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+  .todo-table th { text-align: left; font-size: 11px; color: #dbe6f3; border-bottom: 2px solid #eee; padding: 4px 8px; font-weight: bold; }
+  .todo-table td { padding: 6px 8px; border-bottom: 1px solid #f0f0f0; vertical-align: middle; }
+  .todo-table tr.done-row td { opacity: .5; }
+  .done-check { width: 15px; height: 15px; cursor: pointer; accent-color: #2563eb; }
+  .todo-task-inp { border: none; background: transparent; width: 100%; font-family: inherit; font-size: 13px; color: inherit; }
+  .todo-task-inp:focus { outline: 1px solid #bfdbfe; border-radius: 2px; }
+  .done-row .todo-task-inp { text-decoration: line-through; }
+  .todo-due-inp { font-size: 12px; border: 1px solid transparent; background: transparent; border-radius: 3px; padding: 2px 4px; font-family: inherit; color: inherit; }
+  .todo-due-inp:focus { outline: none; border-color: #bfdbfe; }
+  .todo-due-inp.overdue { color: #dc2626; font-weight: bold; }
+  .todo-del-btn { background: none; border: none; cursor: pointer; color: #ccc; font-size: 14px; padding: 2px 6px; border-radius: 3px; }
+  .todo-del-btn:hover { color: #cc3333; background: #fff0f0; }
+  .todo-notes-inp { font-size: 12px; border: 1px solid transparent; background: transparent; border-radius: 3px; padding: 2px 4px; font-family: inherit; width: 100%; min-width: 120px; color: inherit; }
+  .todo-notes-inp:focus { outline: none; border-color: #bfdbfe; background: #f8fbff; }
+  .done-row .todo-notes-inp { text-decoration: line-through; }
+  .add-task-row { display: flex; gap: 8px; align-items: center; margin: 4px 0 14px; padding-bottom: 14px; border-bottom: 1px solid #eee; }
+  .add-task-inp { flex: 1; border: 1px solid #ddd; border-radius: 4px; padding: 6px 10px; font-size: 13px; font-family: inherit; }
+  .add-task-inp:focus { outline: none; border-color: #2563eb; }
+  .add-date-inp { border: 1px solid #ddd; border-radius: 4px; padding: 6px 8px; font-size: 12px; font-family: inherit; }
+  .add-date-inp:focus { outline: none; border-color: #2563eb; }
+  .due-wrap { position: relative; display: inline-flex; align-items: center; }
+  .due-text { width: 132px; padding-right: 30px; }
+  .due-text.bad, .due-text.bad:focus { border-color: #dc2626; background: #fff5f5; }
+  .due-cal-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: none; background: none; cursor: pointer; font-size: 13px; padding: 2px 4px; opacity: .6; line-height: 1; }
+  .due-cal-btn:hover { opacity: 1; }
+  .due-picker { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+  .due-hint { position: absolute; left: 2px; top: 100%; margin-top: 2px; font-size: 10px; color: #6b7280; white-space: nowrap; }
+  .due-hint.bad { color: #dc2626; font-weight: bold; }
+  .add-task-btn { background: #1b3a5c; color: #fff; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+  .add-task-btn:hover { background: #24507e; }
+
+  /* ── Settings Tab ── */
+  #settingsSection { padding: 16px; }
+  .settings-panels { display: flex; flex-direction: column; gap: 16px; max-width: 860px; }
+  .settings-panel { background: #fff; border-radius: 6px; padding: 20px 24px; }
+  .settings-panel > h2 { font-size: 14px; font-weight: bold; color: #1b3a5c; margin-bottom: 4px; }
+  .settings-desc { font-size: 12px; color: #999; margin-bottom: 14px; }
+  /* client list */
+  #settingsClientList { margin-bottom: 10px; }
+  .settings-client-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 10px; border: 1px solid #e5e7eb; border-radius: 5px;
+    margin-bottom: 4px; background: #fff;
+  }
+  .settings-client-item.drag-over { background: #eff6ff; border-color: #93c5fd; }
+  .settings-client-item.dragging-src { opacity: .4; }
+  .drag-handle { color: #d1d5db; font-size: 18px; cursor: grab; line-height: 1; user-select: none; flex-shrink: 0; }
+  .drag-handle:active { cursor: grabbing; }
+  .settings-client-name { flex: 1; font-size: 13px; }
+  .settings-client-name-inp {
+    flex: 1; border: 1px solid #bfdbfe; border-radius: 3px;
+    padding: 3px 7px; font-size: 13px; font-family: inherit;
+  }
+  .settings-client-name-inp:focus { outline: none; border-color: #2563eb; }
+  .s-icon-btn {
+    background: none; border: 1px solid transparent; cursor: pointer;
+    color: #9ca3af; font-size: 13px; padding: 3px 7px; border-radius: 4px; line-height: 1;
+  }
+  .s-icon-btn:hover { background: #f3f4f6; color: #374151; border-color: #e5e7eb; }
+  .s-icon-btn.del:hover { background: #fef2f2; color: #cc3333; border-color: #fecaca; }
+  .add-setting-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .settings-text-inp {
+    flex: 1; border: 1px solid #ddd; border-radius: 4px;
+    padding: 6px 10px; font-size: 13px; font-family: inherit;
+  }
+  .settings-text-inp:focus { outline: none; border-color: #2563eb; }
+  .settings-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  /* burn rate cards */
+  #settingsBurnRates { margin-bottom: 12px; }
+  .settings-br-card {
+    border: 1px solid #e5e7eb; border-radius: 6px;
+    padding: 14px 16px; margin-bottom: 10px; background: #fafafa;
+  }
+  .settings-br-header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .settings-br-name {
+    border: 1px solid #d1d5db; border-radius: 4px;
+    padding: 5px 9px; font-size: 13px; font-family: inherit;
+    font-weight: bold; color: #1b3a5c; flex: 1; max-width: 200px; min-width: 100px;
+  }
+  .settings-br-name:focus { outline: none; border-color: #2563eb; }
+  .br-target-group { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #555; }
+  .settings-br-target {
+    width: 62px; border: 1px solid #d1d5db; border-radius: 4px;
+    padding: 5px 7px; font-size: 12px; font-family: inherit; text-align: right;
+  }
+  .settings-br-target:focus { outline: none; border-color: #2563eb; }
+  .settings-br-del { margin-left: auto; }
+  .settings-br-lbl { font-size: 11px; font-weight: bold; color: #666; margin-bottom: 7px; text-transform: uppercase; letter-spacing: .04em; }
+  .client-checkbox-grid { display: flex; flex-wrap: wrap; gap: 5px; }
+  .client-cb-pill {
+    display: flex; align-items: center; gap: 4px;
+    padding: 4px 10px; border: 1px solid #e5e7eb; border-radius: 20px;
+    font-size: 12px; background: #fff; cursor: pointer; user-select: none; transition: all .12s;
+  }
+  .client-cb-pill:hover { background: #eff6ff; border-color: #bfdbfe; }
+  .client-cb-pill.checked { background: #dbeafe; border-color: #3b82f6; color: #1d4ed8; font-weight: bold; }
+  .client-cb-pill input { display: none; }
+  .br-no-clients { font-size: 12px; color: #aaa; font-style: italic; }
+  .settings-reset-row { margin-top: 14px; padding-top: 14px; border-top: 1px solid #f0f0f0; display: flex; gap: 8px; align-items: center; }
+  .settings-reset-note { font-size: 11px; color: #aaa; }
+
+  /* ── Home Tab ── */
+  #homeSection { padding: 16px; max-width: 1000px; }
+  .home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .home-panel { background: #fff; border-radius: 6px; padding: 14px 16px; }
+  .home-panel h2 { font-size: 13px; font-weight: bold; color: #1b3a5c; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+  .home-task-item { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid #f5f5f5; }
+  .home-task-item:last-child { border-bottom: none; }
+  .home-count { font-size: 10px; font-weight: bold; color: #fff; background: #94a3b8; border-radius: 9px; padding: 0 6px; line-height: 16px; }
+  .home-count.overdue { background: #dc2626; }
+  .home-count.today { background: #d97706; }
+  .home-task-group { font-size: 11px; color: #999; min-width: 68px; max-width: 90px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .home-task-group:hover { color: #2563eb; text-decoration: underline; }
+  .home-task-text { font-size: 12px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .home-task-due { font-size: 11px; color: #888; white-space: nowrap; flex-shrink: 0; }
+  .home-task-due.overdue { color: #dc2626; font-weight: bold; }
+  .home-task-due.today-due { color: #d97706; font-weight: bold; }
+  .home-empty { font-size: 12px; color: #bbb; font-style: italic; margin: 4px 0; }
+  .home-more { font-size: 11px; color: #bbb; text-align: right; margin: 6px 0 0; }
+  .home-done-cb { width: 13px; height: 13px; cursor: pointer; accent-color: #2563eb; flex-shrink: 0; }
+  .home-time-log { margin-top: 14px; }
+  .home-time-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #f5f5f5; font-size: 12px; }
+  .home-time-total { margin: 8px 0 0; font-size: 12px; font-weight: bold; text-align: right; color: #1b3a5c; }
+
+  /* ── Priority ── */
+  .priority-badge { font-size: 10px; font-weight: bold; padding: 1px 5px; border-radius: 3px; white-space: nowrap; flex-shrink: 0; }
+  .priority-high { background: #fee2e2; color: #dc2626; }
+  .priority-med  { background: #fef3c7; color: #d97706; }
+  .priority-low  { background: #dcfce7; color: #16a34a; }
+  .todo-priority-sel, .todo-repeat-sel { font-size: 11px; border: 1px solid transparent; background: transparent; border-radius: 3px; padding: 2px 3px; font-family: inherit; cursor: pointer; max-width: 70px; }
+  .todo-priority-sel:focus, .todo-repeat-sel:focus { outline: none; border-color: #bfdbfe; }
+  .done-row .todo-priority-sel, .done-row .todo-repeat-sel { opacity: .5; }
+  .todo-repeat-sel { max-width: 92px; }
+
+  /* ── Sort bar ── */
+  .todo-sort-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 12px; color: #666; }
+  .todo-sort-btn { font-size: 11px; padding: 3px 8px; border-radius: 3px; cursor: pointer; border: 1px solid #ddd; background: #fff; font-family: inherit; }
+  .todo-sort-btn.active { background: #1b3a5c; color: #fff; border-color: #1b3a5c; }
+  .todo-all-group-hdr { font-size: 11px; font-weight: bold; color: #666; text-transform: uppercase; letter-spacing: .04em; padding: 10px 8px 4px; }
+
+  /* ── Sync Panel ── */
+  .sync-field-lbl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #555; font-weight: bold; margin-bottom: 8px; }
+  .sync-field-lbl input { font-weight: normal; font-family: inherit; }
+  .sync-status { font-size: 11px; color: #888; margin: 10px 0 0; min-height: 14px; line-height: 1.4; }
+  .sync-ok  { color: #16a34a; font-weight: bold; }
+  .sync-err { color: #dc2626; font-weight: bold; }
+  .sync-gist-id { font-family: monospace; font-size: 12px; background: #f5f5f5; padding: 4px 8px; border-radius: 4px; border: 1px solid #e5e7eb; cursor: text; word-break: break-all; }
+
+  /* ── Mobile ─────────────────────────────────────────────────── */
+  @media (max-width: 640px) {
+    #graveyardPop .gy-img { width: 96px; height: 72px; }
+    /* Top bar: hide quote + title, keep date nav and the day total */
+    #quoteDisplay, #topbar h1, .nav-lbl, #dayName { display: none; }
+    #topbar { gap: 6px; padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px; }
+    .nav-btn { padding: 6px 10px; font-size: 14px; }
+    #dateInput { padding: 4px 4px; font-size: 12px; max-width: 120px; min-width: 0; flex-shrink: 1; }
+    #todayBtn { padding: 5px 7px; font-size: 11px; flex-shrink: 0; }
+    #totalWrap { min-width: 0; flex-shrink: 0; }
+    #syncIndicator { padding: 5px; gap: 0; }
+    #syncIndicator .sync-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    #totalDisplay { font-size: 14px; }
+
+    /* Tab bar */
+    .app-tab-btn { padding: 5px 2px 7px; font-size: 11px; flex: 1; white-space: nowrap; }
+    #appTabBar { padding: 0 4px; }
+
+    /* Controls */
+    #controls { padding: 5px 8px; gap: 5px; }
+    .ctrl-btn { font-size: 11px; padding: 5px 8px; }
+    .ctrl-lbl { display: none; }
+    #rangeDisplay { font-size: 11px; min-width: 0; }
+    #controls-sep, #dayInfo, .jump-link { display: none; }
+    #addClientForm:not([hidden]) { flex: 1 1 100%; }
+    #addClientInp { flex: 1; width: auto; font-size: 16px; }
+
+    /* Time grid */
+    #tableWrap table { min-width: calc(92px + var(--cols, 8) * 46px); }
+    td { padding: 0 1px; height: 30px; }
+    td.time-cell { font-size: 10px; padding-right: 5px; }
+    #nowTag { left: 2px; font-size: 8.5px; }
+    #nowTag::before { content: attr(data-short); padding: 0 7px 0 4px; }
+    .cell-lbl { display: none; }
+    thead th { padding: 5px 2px; font-size: 10px; }
+    thead th.time-hdr { width: 72px; padding: 5px 5px; }
+    #tableWrap table { min-width: calc(128px + var(--cols, 8) * 64px); }
+    thead th.total-hdr { width: 42px; }
+    tfoot td { padding: 4px 2px; font-size: 10px; }
+    tfoot td:first-child { padding-right: 5px; }
+
+    /* Home: one column (two long, non-wrapping panels pushed the page wider than the screen) */
+    #homeSection { padding: 10px; }
+    .home-grid { grid-template-columns: minmax(0, 1fr); }
+    .home-panel { min-width: 0; }
+
+    /* Descriptions */
+    #descSection { padding: 10px; }
+    .desc-row { flex-direction: column; gap: 5px; }
+    .desc-label { min-width: 0; }
+
+    /* Burn / export */
+    #burnSection { padding: 10px; }
+    .burn-grid { grid-template-columns: 1fr; }
+    #exportBar { padding: 8px 10px; }
+
+    /* Home */
+    #homeSection { padding: 10px; }
+    .home-grid { grid-template-columns: 1fr; gap: 10px; }
+
+    /* To-Do */
+    #todoSection { padding: 10px; }
+    #todoClientPills { gap: 4px; margin-bottom: 10px; }
+    .todo-pill { padding: 4px 9px; font-size: 11px; }
+    #todoContent { padding: 10px; overflow-x: auto; }
+    .add-task-row { flex-wrap: wrap; gap: 6px; }
+    .add-task-inp { flex: 1 1 100%; min-width: 0; }
+    .add-date-inp { flex: 1; }
+    .due-wrap { flex: 1; }
+    .due-wrap .due-text { width: 100%; }
+    .todo-table { font-size: 12px; }
+    .todo-table th, .todo-table td { padding: 4px 4px; }
+    .todo-sort-bar { font-size: 11px; }
+
+    /* Settings */
+    #settingsSection { padding: 10px; }
+    .settings-panel { padding: 14px; }
+    .settings-br-header { flex-wrap: wrap; }
+    .add-setting-row { flex-wrap: wrap; }
+
+    /* Popover: bottom sheet */
+    #taskPopover.mobile-sheet {
+      left: 0 !important; right: 0 !important; bottom: 0 !important;
+      top: auto !important; width: 100% !important; max-width: 100% !important;
+      min-width: 0 !important;
+      border-radius: 16px 16px 0 0;
+      max-height: 65vh; overflow-y: auto; overflow-x: hidden;
+      box-shadow: 0 -6px 28px rgba(0,0,0,.22);
+      border: none; border-top: 1px solid #e5e7eb;
+      padding-bottom: env(safe-area-inset-bottom, 8px);
+    }
+    #taskPopover.mobile-sheet::before {
+      content: ''; display: block; width: 36px; height: 4px;
+      background: #d1d5db; border-radius: 2px;
+      margin: 10px auto 4px;
+    }
+    #taskPopover.mobile-sheet .pop-opt { padding: 13px 16px; font-size: 14px; }
+    #taskPopover.mobile-sheet .pop-header { padding: 10px 16px 6px; font-size: 12px; }
+    #taskPopover.mobile-sheet .pop-saved-del { padding: 8px 14px; font-size: 15px; }
+    #taskPopover.mobile-sheet .pop-sep { margin: 4px 0; }
+  }
+</style>
+<link rel="stylesheet" href="features.css">
+<link rel="stylesheet" href="dark.css">
+</head>
+<body>
+
+<!-- ── Top bar ── -->
+<div id="topbar">
+  <h1>SAM TIME TRACKER</h1>
+  <button class="nav-btn" id="prevBtn" title="Previous day (←)" aria-label="Previous day">&#8592;<span class="nav-lbl"> Prev</span></button>
+  <input type="date" id="dateInput">
+  <button class="nav-btn" id="nextBtn" title="Next day (→)" aria-label="Next day"><span class="nav-lbl">Next </span>&#8594;</button>
+  <button id="todayBtn" title="Jump to today (T)">Today</button>
+  <span id="dayName"></span>
+  <div id="quoteDisplay" title="Click for next quote"></div>
+  <button id="syncIndicator" class="st-local" title="Sync status" aria-label="Sync status"><i class="sync-dot"></i><span class="sync-txt">Local only</span></button>
+  <div id="totalWrap" title="Hours logged on this day">
+    <div id="totalDisplay">0.00 / 8.0 hrs</div>
+    <div id="totalBar"><div id="totalFill"></div></div>
+  </div>
+</div>
+
+<!-- ── App tab bar ── -->
+<div id="appTabBar">
+  <button class="app-tab-btn" data-tab="home">&#8962; Home</button>
+  <button class="app-tab-btn active" data-tab="tracker">&#9719; Time Tracker</button>
+  <button class="app-tab-btn" data-tab="summary">&#9638; Summary</button>
+  <button class="app-tab-btn" data-tab="todos">&#9745; To-Do Lists</button>
+  <button class="app-tab-btn" data-tab="settings">&#9881; Settings</button>
+</div>
+
+<!-- ── Home Tab ── -->
+<div id="tab-home" class="tab-content">
+  <div id="homeSection"></div>
+</div>
+
+<!-- ── Time Tracker Tab ── -->
+<div id="tab-tracker" class="tab-content active">
+  <div id="controls">
+    <button class="ctrl-btn" id="earlierBtn" title="Show an earlier hour">&#9650;<span class="ctrl-lbl"> Earlier</span></button>
+    <span id="rangeDisplay" title="Click to reset to 8 AM – 7 PM">8:00 AM – 7:00 PM</span>
+    <button class="ctrl-btn" id="laterBtn" title="Show a later hour"><span class="ctrl-lbl">Later </span>&#9660;</button>
+    <div id="controls-sep"></div>
+    <button class="ctrl-btn primary" id="addClientBtn">+ Add Client</button>
+    <form id="addClientForm" hidden>
+      <input id="addClientInp" list="clientSuggest" placeholder="Client / project name…" autocomplete="off">
+      <datalist id="clientSuggest"></datalist>
+      <button class="ctrl-btn primary">Add</button>
+      <button type="button" class="ctrl-btn" id="addClientCancel">Cancel</button>
+    </form>
+    <button class="ctrl-btn danger" id="clearBtn">Clear Day</button>
+    <span id="dayInfo"></span>
+    <button class="jump-link" id="jumpSummaryBtn">Descriptions &amp; burn rate &#8595;</button>
+  </div>
+  <div id="tableWrap">
+    <table>
+      <thead id="thead"></thead>
+      <tbody id="tbody"></tbody>
+      <tfoot id="tfoot"></tfoot>
+    </table>
+    <div id="nowLine"><span id="nowTag"></span></div>
+  </div>
+  <div id="descSection">
+    <h2>Daily Client Descriptions</h2>
+    <div id="descRows"></div>
+  </div>
+  <div id="burnSection"></div>
+  <div id="exportBar">
+    <button class="ctrl-btn" id="exportBtn">Export CSV</button>
+  </div>
+</div>
+
+<!-- ── Summary Tab (built by features.js) ── -->
+<div id="tab-summary" class="tab-content">
+  <div id="summarySection"></div>
+</div>
+
+<!-- ── To-Do Lists Tab ── -->
+<div id="tab-todos" class="tab-content">
+  <div id="todoSection">
+    <div id="todoClientPills"></div>
+    <div id="todoContent">
+      <p class="todo-empty">Select a client above to view its to-do list.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ── Settings Tab ── -->
+<div id="tab-settings" class="tab-content">
+  <div id="settingsSection">
+    <div class="settings-panels">
+
+      <!-- Panel 1: Default Client List -->
+      <div class="settings-panel">
+        <h2>Default Client List</h2>
+        <p class="settings-desc">Clients added to every new day. Drag rows to reorder.</p>
+        <div id="settingsClientList"></div>
+        <div class="add-setting-row">
+          <input type="text" id="newClientInp" class="settings-text-inp" placeholder="New client name…">
+          <button class="ctrl-btn primary" id="addSettingsClientBtn">+ Add</button>
+        </div>
+        <div class="settings-actions">
+          <button class="ctrl-btn" id="applyClientsToTodayBtn">Apply to Today</button>
+          <button class="ctrl-btn" id="applyClientsToAllBtn">Apply to All Days</button>
+        </div>
+      </div>
+
+      <!-- Panel 2: Burn Rate Groups -->
+      <div class="settings-panel">
+        <h2>Burn Rate Groups</h2>
+        <p class="settings-desc">Each group tracks monthly hours toward a target. Assign any clients to each group.</p>
+        <div id="settingsBurnRates"></div>
+        <button class="ctrl-btn primary" id="addBurnRateBtn">+ Add Group</button>
+        <div class="settings-reset-row">
+          <button class="ctrl-btn danger" id="resetConfigBtn">Reset to Defaults</button>
+          <span class="settings-reset-note">Restores the original client list and burn rate groups.</span>
+        </div>
+      </div>
+
+      <!-- Panel 3: Cross-Device Sync -->
+      <div id="syncPanel"></div>
+
+      <!-- Panel 4: Fun stuff (easter eggs + seasonal decorations; set up by easter-eggs.js) -->
+      <div class="settings-panel" id="funPanel" hidden></div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ── Task popover ── -->
+<div id="taskPopover"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="eggStack"><div id="graveyardPop" role="status" aria-live="polite" hidden></div></div>
+
+<script>
+// ── Constants ────────────────────────────────────────────────
+// Starting list for a brand-new browser. Real client names are never kept in this file (it is public);
+// they live only in your own settings, which sync through your private Gist.
+const DEFAULT_CLIENTS = ['Client A', 'Client B', 'Client C', 'Admin', 'Flex'];
+
+// Starting burn rate groups for a brand-new browser
+const INITIAL_BR_GROUPS = [
+  { id: 'br_a', label: 'Client A', target: 40, clients: ['Client A'] },
+  { id: 'br_bc', label: 'Clients B + C', target: 20, clients: ['Client B', 'Client C'] },
+];
+
+// All 96 quarter-hour slots
+const SLOTS = [];
+for (let i = 0; i < 96; i++) {
+  const mins = i * 15;
+  const h = Math.floor(mins / 60), m = mins % 60;
+  const time = `${pad(h)}:${pad(m)}`;
+  const nh = Math.floor((mins + 15) / 60), nm = (mins + 15) % 60;
+  const nextTime = nh >= 24 ? '24:00' : `${pad(nh)}:${pad(nm)}`;
+  SLOTS.push({ time, mins, label: `${time}-${nextTime}` });
+}
+
+const PRIORITIES = [
+  { val: 0, label: '—' },
+  { val: 1, label: 'High' },
+  { val: 2, label: 'Med' },
+  { val: 3, label: 'Low' },
+];
+
+function pad(n) { return String(n).padStart(2, '0'); }
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+// Naming rules kept in Settings (config), not in this file:
+//   config.descHoursFor  "name starts, other starts": clients whose auto descriptions show hours for tasks over 1 hour
+//   config.todoCombine   [{ name, prefixes }]: clients whose names start with one of the prefixes share one to-do list called `name`
+const prefixList = str => String(str || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+const startsWithAny = (client, str) => prefixList(str).some(p => client.toLowerCase().startsWith(p));
+function showHoursInDesc(client) { return startsWithAny(client, config.descHoursFor); }
+function fmtHrs(h) { return String(+(h.toFixed(2))); }
+
+function fmtRange(mins) {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const h12 = h % 12 || 12;
+  const ampm = h < 12 || h === 24 ? 'AM' : 'PM';
+  return `${h12}${m ? ':' + pad(m) : ''} ${ampm}`;
+}
+function fmtDay(date) { return new Date(date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); }
+function slotIdx(time) { const [h, m] = time.split(':').map(Number); return (h * 60 + m) / 15; }
+function nowSlotIdx() { const d = new Date(); return Math.floor((d.getHours() * 60 + d.getMinutes()) / 15); }
+
+// ── Toast (replaces alert(); optional Undo) ──────────────────
+const toastEl = document.getElementById('toast');
+function toast(msg, undo) {
+  toastEl.innerHTML = '';
+  toastEl.appendChild(Object.assign(document.createElement('span'), { textContent: msg }));
+  if (undo) {
+    const btn = document.createElement('button'); btn.textContent = 'Undo';
+    btn.onclick = () => { undo(); hideToast(); };
+    toastEl.appendChild(btn);
+  }
+  toastEl.classList.add('show');
+  clearTimeout(toastEl._t); toastEl._t = setTimeout(hideToast, undo ? 7000 : 3500);
+}
+function hideToast() { toastEl.classList.remove('show'); }
+
+// ── Config ───────────────────────────────────────────────────
+let config = { defaultClients: [], burnRates: [] };
+
+// Saved or synced data can come from older versions or be hand-edited, so make sure
+// it has the right shape before the app touches it. These repair in place.
+// Writes can fail (storage full, private mode); say so instead of silently losing the edit.
+function lsSet(k, v) {
+  try { localStorage.setItem(k, v); return; } catch (e) { var err = e; }
+  // Storage full: the automatic backups are the first thing to give up space (oldest first), then retry.
+  try { while (featHook('freeSpace')) { try { localStorage.setItem(k, v); return; } catch { /* still full */ } } } catch { /* ignore */ }
+  console.warn('save failed', k, err); if (typeof toast === 'function') toast("Couldn't save to this browser (storage full or blocked).");
+}
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+function cleanConfig(c) {
+  if (!isObj(c) || !Array.isArray(c.defaultClients) || !Array.isArray(c.burnRates)) return false;
+  c.defaultClients = c.defaultClients.filter(n => typeof n === 'string' && n.trim());
+  c.burnRates = c.burnRates.filter(b => isObj(b) && b.id);
+  c.burnRates.forEach(b => { if (!Array.isArray(b.clients)) b.clients = []; });
+  if (!isObj(c.clientColors)) delete c.clientColors;
+  if (typeof c.descHoursFor !== 'string') delete c.descHoursFor;
+  if (!Array.isArray(c.todoCombine)) delete c.todoCombine;
+  else c.todoCombine = c.todoCombine.filter(r => isObj(r) && typeof r.name === 'string' && r.name.trim() && typeof r.prefixes === 'string');
+  if (!Array.isArray(c.recurring)) delete c.recurring;
+  else {
+    c.recurring = c.recurring.filter(r => isObj(r) && r.id && typeof r.client === 'string' && /^\d\d:\d\d$/.test(r.start) && /^\d\d:\d\d$/.test(r.end));
+    c.recurring.forEach(r => { r.days = Array.isArray(r.days) ? r.days.filter(d => Number.isInteger(d) && d >= 0 && d <= 6) : []; });
+  }
+  return true;
+}
+function cleanDb(d) {
+  if (!isObj(d)) return {};
+  Object.keys(d).forEach(k => {
+    const day = d[k];
+    if (!isObj(day)) { delete d[k]; return; }
+    if (!Array.isArray(day.clients)) {
+      // No client list: rebuild it from whatever was logged, or drop the empty day so getDay recreates it.
+      const used = isObj(day.blocks) ? Object.values(day.blocks).map(b => b?.client).filter(n => typeof n === 'string') : [];
+      if (!used.length) { delete d[k]; return; }
+      day.clients = [...new Set(used)];
+    }
+    day.clients = day.clients.filter(n => typeof n === 'string');
+    if (!isObj(day.blocks)) day.blocks = {};
+    Object.keys(day.blocks).forEach(t => {
+      const b = day.blocks[t];
+      if (!isObj(b) || !day.clients.includes(b.client) || !/^\d\d:\d\d$/.test(t)) delete day.blocks[t];
+    });
+    if (!isObj(day.descriptions)) day.descriptions = {};
+    if (!isObj(day.descManual)) day.descManual = {};
+    if (!Array.isArray(day.rec)) delete day.rec;
+  });
+  return d;
+}
+function cleanTodos(t) {
+  if (!isObj(t)) return {};
+  Object.keys(t).forEach(k => { t[k] = Array.isArray(t[k]) ? t[k].filter(isObj) : []; });
+  return t;
+}
+function cleanCustom(c) { return isObj(c) ? c : {}; }
+
+function configLoad() {
+  try {
+    const stored = JSON.parse(localStorage.getItem('stt_config') || 'null');
+    if (cleanConfig(stored)) {
+      config = stored;
+    } else {
+      config = buildDefaultConfig();
+    }
+  } catch {
+    config = buildDefaultConfig();
+  }
+}
+
+function buildDefaultConfig() {
+  return {
+    defaultClients: [...DEFAULT_CLIENTS],
+    burnRates: INITIAL_BR_GROUPS.map(r => ({ ...r, clients: [...r.clients] }))
+  };
+}
+
+function configSave(mark = true) {
+  const str = JSON.stringify(config); undoNote('config', str, mark);
+  lsSet('stt_config', str);
+  if (mark) markLocalChange();
+}
+
+// ── Undo / redo for everything (time entries, to-dos, saved tasks, settings) ──
+// Every real edit stores the data as it was just before. A quick burst (typing, painting cells) counts as one step.
+const undoState = { snap: {}, undo: [], redo: [], applying: false, t: 0 };
+const UNDO_MAX = 40;
+function undoNote(store, str, mark) {
+  const u = undoState, prev = u.snap[store];
+  u.snap[store] = str;
+  if (u.applying || !mark || prev === undefined || prev === str) return;
+  const before = { ...u.snap, [store]: prev }, now = Date.now(), last = u.undo[u.undo.length - 1];
+  if (last && now - u.t < 700 && last.what.length === 1 && last.what[0] === store) { /* same kind of edit in quick succession (typing): one step */ }
+  else { u.undo.push({ state: before, what: [store] }); if (u.undo.length > UNDO_MAX) u.undo.shift(); }
+  u.t = now; u.redo.length = 0;
+  featHook('undoChanged');
+}
+function undoReset() {
+  const u = undoState; u.undo.length = 0; u.redo.length = 0; u.t = 0;
+  u.snap = { db: JSON.stringify(db), todos: JSON.stringify(todos), custom: JSON.stringify(customTasks), config: JSON.stringify(config) };
+  featHook('undoChanged');
+}
+const UNDO_NAMES = { db: 'time entries', todos: 'to-dos', custom: 'saved tasks', config: 'settings' };
+function undoStep(dir) {
+  const u = undoState, from = dir === 'undo' ? u.undo : u.redo, to = dir === 'undo' ? u.redo : u.undo;
+  const e = from.pop();
+  if (!e) { toast(dir === 'undo' ? 'Nothing to undo.' : 'Nothing to redo.'); return false; }
+  const current = { ...u.snap };
+  u.applying = true; u.t = 0;
+  try {
+    e.what.forEach(k => {
+      const str = e.state[k]; if (str === undefined || str === current[k]) return;
+      const v = JSON.parse(str);
+      if (k === 'db') { db = cleanDb(v); dbSave(); }
+      else if (k === 'todos') { todos = cleanTodos(v); todosSave(); }
+      else if (k === 'custom') { customTasks = cleanCustom(v); customSave(); }
+      else if (k === 'config' && cleanConfig(v)) { config = v; configSave(); }
+    });
+  } finally { u.applying = false; }
+  to.push({ state: current, what: e.what });
+  u.snap = { ...u.snap };
+  featHook('undoChanged'); hidePopover(); refreshVisible();
+  toast(`${dir === 'undo' ? 'Undid' : 'Redid'} a change to ${e.what.map(k => UNDO_NAMES[k]).join(' and ')}.`);
+  return true;
+}
+document.addEventListener('keydown', e => {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z') { e.preventDefault(); undoStep(e.shiftKey ? 'redo' : 'undo'); }
+  else if (k === 'y') { e.preventDefault(); undoStep('redo'); }
+});
+
+// Optional features (features.js) hook in here. If that file is missing or breaks, the app works the same.
+function featHook(name, ...a) { try { return window.FEAT?.[name]?.(...a); } catch (e) { console.warn('feature:', name, e); } }
+
+// Every real edit records a timestamp (compared against the Gist) and queues an auto-push.
+function markLocalChange() { lsSet('stt_lastChange', new Date().toISOString()); scheduleAutoPush(); if (syncBooted) renderSyncBadge(); }
+function getLastLocalChange() { return localStorage.getItem('stt_lastChange') || ''; }
+
+// ── Storage: Tracker ─────────────────────────────────────────
+let db = {};
+function dbLoad() { try { db = cleanDb(JSON.parse(localStorage.getItem('stt_v1') || '{}')); } catch { db = {}; } }
+function dbSave(mark = true) { const str = JSON.stringify(db); undoNote('db', str, mark); lsSet('stt_v1', str); if (mark) markLocalChange(); }
+
+function getDay(date) {
+  if (!db[date]) {
+    // Start from the nearest earlier day's clients (else the nearest later one, else the defaults).
+    const keys = Object.keys(db).sort();
+    const src = [...keys].reverse().find(k => k < date) ?? keys.find(k => k > date);
+    const clients = src && db[src].clients?.length ? [...db[src].clients] : [...config.defaultClients];
+    db[date] = { clients, blocks: {}, descriptions: {}, descManual: {} };
+    // A blank new day isn't a real edit; marking it would make this browser look
+    // newer than the Gist and block the sync download.
+    dbSave(false);
+  }
+  if (!db[date].descManual) db[date].descManual = {};
+  return db[date];
+}
+
+function bClient(b) { return !b ? null : (typeof b === 'string' ? b : b.client); }
+function bTaskId(b) { return b && typeof b === 'object' ? (b.taskId || null) : null; }
+function bOtherText(b) { return b && typeof b === 'object' ? (b.otherText || '') : ''; }
+function setBlock(day, time, client, taskId = null, otherText = '') {
+  if (!client) { delete day.blocks[time]; return; }
+  const block = { client, taskId };
+  if (otherText) block.otherText = otherText;
+  day.blocks[time] = block;
+}
+
+// ── Storage: To-Dos ──────────────────────────────────────────
+let todos = {};
+function todosLoad() {
+  try { todos = cleanTodos(JSON.parse(localStorage.getItem('stt_todos') || '{}')); } catch { todos = {}; }
+  foldCombinedTodos(false);
+}
+// Lists saved under a client name that a "combine" rule now covers are folded into the combined list
+function foldCombinedTodos(refresh) {
+  let moved = false;
+  (config.todoCombine || []).forEach(r => {
+    Object.keys(todos).filter(k => k !== r.name && startsWithAny(k, r.prefixes)).forEach(k => {
+      (todos[r.name] = todos[r.name] || []).push(...todos[k]); delete todos[k]; moved = true;
+    });
+  });
+  if (moved) todosSave();
+  if (moved && refresh) refreshVisible();
+}
+function todosSave(mark = true) { const str = JSON.stringify(todos); undoNote('todos', str, mark); lsSet('stt_todos', str); if (mark) markLocalChange(); }
+
+// ── Storage: Custom saved "Other" tasks ──────────────────────
+let customTasks = {};
+function customLoad() { try { customTasks = cleanCustom(JSON.parse(localStorage.getItem('stt_custom') || '{}')); } catch { customTasks = {}; } }
+function customSave(mark = true) { const str = JSON.stringify(customTasks); undoNote('custom', str, mark); lsSet('stt_custom', str); if (mark) markLocalChange(); }
+function getCustomTasks(client) { const g = getTodoGroup(client); return customTasks[g] || []; }
+function addCustomTask(client, text) {
+  const g = getTodoGroup(client);
+  if (!customTasks[g]) customTasks[g] = [];
+  if (!customTasks[g].includes(text)) { customTasks[g].push(text); customSave(); }
+}
+function removeCustomTask(client, text) {
+  const g = getTodoGroup(client);
+  if (customTasks[g]) { customTasks[g] = customTasks[g].filter(t => t !== text); customSave(); }
+}
+
+function getTodoGroup(client) {
+  const rule = (config.todoCombine || []).find(r => startsWithAny(client, r.prefixes));
+  return rule ? rule.name : client;
+}
+
+function clientTodos(client) { const g = getTodoGroup(client); if (!todos[g]) todos[g] = []; return todos[g]; }
+function findTask(client, taskId) { return clientTodos(client).find(t => t.id === taskId) || null; }
+function addTask(group, text, dueDate, dueTime, repeat = '') { const t = { id: uid(), task: text, dueDate: dueDate || '', dueTime: dueTime || '', notes: '', priority: 0, done: false }; if (repeat) t.repeat = repeat; clientTodos(group).push(t); todosSave(); }
+function deleteTask(group, taskId) {
+  const g = getTodoGroup(group);
+  todos[g] = (todos[g] || []).filter(t => t.id !== taskId);
+  Object.values(db).forEach(day => Object.keys(day.blocks).forEach(t => { if (bTaskId(day.blocks[t]) === taskId) day.blocks[t].taskId = '__other__'; }));
+  todosSave(); dbSave();
+}
+function overdueOpenCount() {
+  const today = todayStr(); let n = 0;
+  allTodoGroups().forEach(g => clientTodos(g).forEach(t => { if (!t.done && t.dueDate && t.dueDate < today) n++; }));
+  return n;
+}
+// Repeating to-dos: completing one creates the next copy with the following due date; un-completing it removes that copy again.
+const REPEATS = { '': 'Never', daily: 'Daily', weekdays: 'Weekdays', weekly: 'Weekly', biweekly: 'Every 2 weeks', monthly: 'Monthly' };
+function nextDue(from, repeat, anchorDay) {
+  const d = new Date(from + 'T12:00:00');
+  if (repeat === 'daily') d.setDate(d.getDate() + 1);
+  else if (repeat === 'weekdays') { do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6); }
+  else if (repeat === 'weekly') d.setDate(d.getDate() + 7);
+  else if (repeat === 'biweekly') d.setDate(d.getDate() + 14);
+  else if (repeat === 'monthly') { const day = anchorDay || d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+  return dateStr(d);
+}
+function toggleDone(group, taskId) {
+  const t = findTask(group, taskId);
+  if (!t) return;
+  const was = overdueOpenCount(); t.done = !t.done;
+  if (t.repeat && REPEATS[t.repeat] !== undefined) {
+    const list = clientTodos(group);
+    if (t.done && !t.nextId) {
+      // Next one is due a step after this one's due date, or after today when it had none (never in the past).
+      const anchor = +(t.dueDate || todayStr()).slice(8);   // monthly: keep "the 31st" even after a short month
+      let due = nextDue(t.dueDate || todayStr(), t.repeat, anchor);
+      while (due <= todayStr() && t.dueDate) due = nextDue(due, t.repeat, anchor);
+      const next = { ...t, id: uid(), done: false, dueDate: due, nextId: undefined };
+      delete next.nextId;
+      t.nextId = next.id; list.push(next);
+      toast(`Next “${t.task}” is due ${fmtDay(due)}.`);
+    } else if (!t.done && t.nextId) {
+      // Remove the copy only if it's still untouched; if it was already completed, keep the link so re-checking this one can't add another.
+      const n = list.find(x => x.id === t.nextId);
+      if (n && !n.done) { list.splice(list.indexOf(n), 1); delete t.nextId; }
+      else if (!n) delete t.nextId;
+    }
+  }
+  todosSave(); eggHook('todoToggle', { was, now: overdueOpenCount() });
+}
+function updateTaskField(group, taskId, field, val) { const t = findTask(group, taskId); if (t) { t[field] = val; todosSave(); } }
+
+// ── App State ────────────────────────────────────────────────
+let currentDate = todayStr();
+let rangeStart = 8 * 60;
+let rangeEnd   = 19 * 60;
+let activeTodoGroup = null;
+let todoSortMode = 'date'; // 'date' | 'priority'
+let showAllDescs = false;
+
+// Local calendar date (toISOString() is UTC, which rolls over to tomorrow in the evening)
+function dateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function todayStr() { return dateStr(new Date()); }
+function offsetDate(date, d) { const dt = new Date(date + 'T12:00:00'); dt.setDate(dt.getDate() + d); return dateStr(dt); }
+
+// Typed due dates: "10/25", "10/25/26", "Oct 25", "today", "tomorrow", "fri".
+// Without a year, picks the next upcoming one (this year, or next year if the date
+// passed more than ~2 months ago). Returns 'YYYY-MM-DD', '' for blank, or null if unreadable.
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+function parseDueDate(input) {
+  const v = input.trim().toLowerCase().replace(/,/g, ' ').replace(/\s+/g, ' ');
+  if (!v) return '';
+  const today = todayStr();
+  if (/^(today|tod)$/.test(v)) return today;
+  if (/^(tomorrow|tmrw?|tom)$/.test(v)) return offsetDate(today, 1);
+  const wd = WEEKDAYS.findIndex(w => v.startsWith(w) && /^[a-z]+$/.test(v));
+  if (wd !== -1) {
+    const now = new Date(today + 'T12:00:00').getDay();
+    return offsetDate(today, (wd - now + 7) % 7);
+  }
+  let m, d, y = null, mm;
+  if ((mm = v.match(/^(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2}|\d{4}))?$/))) { m = +mm[1]; d = +mm[2]; y = mm[3]; }
+  else if ((mm = v.match(/^([a-z]+)\.? (\d{1,2})(?:st|nd|rd|th)?(?: (\d{2}|\d{4}))?$/))) { m = MONTHS.indexOf(mm[1].slice(0, 3)) + 1; d = +mm[2]; y = mm[3]; }
+  else if ((mm = v.match(/^(\d{1,2})(?:st|nd|rd|th)? ([a-z]+)\.?(?: (\d{2}|\d{4}))?$/))) { d = +mm[1]; m = MONTHS.indexOf(mm[2].slice(0, 3)) + 1; y = mm[3]; }
+  else if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { [y, m, d] = v.split('-').map(Number); }
+  else return null;
+  if (!m || m < 1 || m > 12 || d < 1) return null;
+  const valid = yr => d <= new Date(yr, m, 0).getDate();
+  if (y != null) {
+    y = +y; if (y < 100) y += 2000;
+    return valid(y) ? `${y}-${pad(m)}-${pad(d)}` : null;
+  }
+  y = +today.slice(0, 4);
+  // No year given: use this year unless that date is well in the past
+  if (!valid(y) || `${y}-${pad(m)}-${pad(d)}` < offsetDate(today, -60)) y += 1;
+  if (!valid(y)) { y += 1; if (!valid(y)) y += 2; } // Feb 29
+  return valid(y) ? `${y}-${pad(m)}-${pad(d)}` : null;
+}
+
+function rangeLoad() {
+  try { const r = JSON.parse(localStorage.getItem('stt_range') || 'null'); if (r) { rangeStart = r.start; rangeEnd = r.end; } } catch {}
+}
+function rangeSave() { lsSet('stt_range', JSON.stringify({ start: rangeStart, end: rangeEnd })); }
+
+// Visible hours: the chosen range, widened to include any time logged outside it
+function viewRange(day) {
+  let lo = rangeStart, hi = rangeEnd;
+  Object.keys(day.blocks).forEach(t => { const m = slotIdx(t) * 15; lo = Math.min(lo, m - m % 60); hi = Math.max(hi, m - m % 60 + 60); });
+  return { lo, hi };
+}
+
+function sortedTasks(tasks) {
+  return [...tasks].sort((a, b) => {
+    if (todoSortMode === 'priority') {
+      const pa = a.priority || 99, pb = b.priority || 99;
+      if (pa !== pb) return pa - pb;
+    }
+    const da = a.dueDate || '9999-99-99', db = b.dueDate || '9999-99-99';
+    if (da !== db) return da.localeCompare(db);
+    return (a.dueTime || '').localeCompare(b.dueTime || '');
+  });
+}
+
+function updateRangeDisplay(day) {
+  const { lo, hi } = viewRange(day);
+  document.getElementById('rangeDisplay').textContent = `${fmtRange(lo)} – ${fmtRange(hi)}`;
+  document.getElementById('earlierBtn').disabled = lo <= 0;
+  document.getElementById('laterBtn').disabled = hi >= 1440;
+}
+
+// ── Calculations ─────────────────────────────────────────────
+function calcTotals(day) {
+  const byClient = Object.fromEntries(day.clients.map(c => [c, 0]));
+  SLOTS.forEach(s => { const c = bClient(day.blocks[s.time]); if (c && byClient[c] !== undefined) byClient[c] += 0.25; });
+  return { byClient, grand: Object.values(byClient).reduce((a, b) => a + b, 0) };
+}
+
+function calcTaskHours(client, day) {
+  const out = {};
+  SLOTS.forEach(s => { const b = day.blocks[s.time]; if (!b || bClient(b) !== client) return; const k = bTaskId(b) || '__other__'; out[k] = (out[k] || 0) + 0.25; });
+  return out;
+}
+
+// Human-readable task for a block ('' when no task is picked)
+function taskLabel(client, b) {
+  const taskId = bTaskId(b);
+  if (!taskId) return '';
+  if (taskId === '__meeting_int__') return 'Standing Meeting (Internal)';
+  if (taskId === '__meeting_cli__') return 'Standing Meeting (Client)';
+  if (taskId === '__other__') return bOtherText(b);
+  return findTask(client, taskId)?.task || '';
+}
+
+function generateDesc(client, day) {
+  const tasks = {};
+  SLOTS.forEach(s => {
+    const b = day.blocks[s.time];
+    if (!b || bClient(b) !== client) return;
+    const taskId = bTaskId(b) || '__other__';
+    const key = taskId === '__other__' ? '__other__:' + bOtherText(b) : taskId;
+    const label = taskLabel(client, b) || 'other';
+    if (!tasks[key]) tasks[key] = { label, hrs: 0 };
+    tasks[key].hrs += 0.25;
+  });
+  if (!Object.keys(tasks).length) return '';
+  return Object.values(tasks).map(({ label, hrs }) =>
+    (showHoursInDesc(client) && hrs > 1) ? `${label} (${fmtHrs(hrs)})` : label
+  ).join(', ');
+}
+
+function autoFillDescs(day) {
+  day.clients.forEach(c => { if (!day.descManual[c]) day.descriptions[c] = generateDesc(c, day); });
+}
+
+// Uses config.burnRates — no hardcoded groups.
+// hours = whole month; before = hours on days before today; today = hours logged today (used for pacing).
+function calcMonthlyHours() {
+  const d = new Date(currentDate + 'T12:00:00');
+  const prefix = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`, today = todayStr();
+  const hours = config.burnRates.map(() => 0), before = config.burnRates.map(() => 0), todayH = config.burnRates.map(() => 0);
+  Object.keys(db).forEach(date => {
+    if (!date.startsWith(prefix)) return;
+    SLOTS.forEach(s => {
+      const c = bClient(db[date].blocks[s.time]);
+      if (c) config.burnRates.forEach((r, i) => {
+        if (!r.clients.includes(c)) return;
+        hours[i] += 0.25;
+        if (date < today) before[i] += 0.25; else if (date === today) todayH[i] += 0.25;
+      });
+    });
+  });
+  return config.burnRates.map((r, i) => ({ ...r, hours: hours[i], before: before[i], today: todayH[i] }));
+}
+
+// Working days (Mon-Fri) in the viewed month, how many are finished (before today), and whether today is one.
+function monthWorkdays() {
+  const d = new Date(currentDate + 'T12:00:00'), y = d.getFullYear(), m = d.getMonth(), today = todayStr();
+  let total = 0, done = 0, todayWork = false;
+  for (let i = 1, n = new Date(y, m + 1, 0).getDate(); i <= n; i++) {
+    const dt = new Date(y, m, i, 12), wd = dt.getDay();
+    if (wd === 0 || wd === 6) continue;
+    total++;
+    const ds = dateStr(dt);
+    if (ds < today) done++; else if (ds === today) todayWork = true;
+  }
+  return { total, done, todayWork };
+}
+
+// How a group is doing against its monthly target, from the working days so far.
+function burnPacing(g, wd) {
+  const { hours, before, target } = g;
+  const expected = wd.total ? target * wd.done / wd.total : 0;
+  let projected = null;
+  if (wd.done > 0 && wd.total) {
+    const rate = before / wd.done, left = wd.total - wd.done - (wd.todayWork ? 1 : 0);
+    projected = hours + rate * Math.max(0, left) + (wd.todayWork ? Math.max(0, rate - g.today) : 0);
+  }
+  const diff = Math.round((before - expected) * 4) / 4;
+  let status = 'on';
+  if (hours > target) status = 'over';
+  else if (wd.done === 0) status = 'start';
+  else if (diff >= 1) status = 'ahead';
+  else if (diff <= -1) status = 'behind';
+  return { expected, projected, diff, status };
+}
+
+// ── Render: Tracker ──────────────────────────────────────────
+function renderAll() {
+  const day = getDay(currentDate);
+  if (featHook('applyRecurring', day)) autoFillDescs(day);
+  document.getElementById('dateInput').value = currentDate;
+  document.getElementById('dayName').textContent = new Date(currentDate + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long' });
+  document.getElementById('todayBtn').classList.toggle('is-today', currentDate === todayStr());
+  updateRangeDisplay(day);
+  renderHead(day);
+  renderBody(day);
+  renderFoot(day);
+  renderDescs(day);
+  renderBurnRate();
+  updateTotalDisplay(day);
+  updateDayInfo();
+  eggHook('render');
+  featHook('render', day);
+}
+
+function renderHead(day) {
+  const tr = document.createElement('tr');
+  const thTime = document.createElement('th'); thTime.className = 'time-hdr'; thTime.textContent = 'Time'; tr.appendChild(thTime);
+  day.clients.forEach((c, i) => {
+    const th = document.createElement('th'); th.className = 'client-hdr'; th.tabIndex = 0;
+    th.dataset.i = i; th.title = `${c} — drag to reorder (keyboard: Alt+← / Alt+→)`;
+    th.innerHTML = `<span class="hdr-name">${esc(c)}</span><button class="rm-btn" data-i="${i}" title="Remove ${esc(c)} from this day" aria-label="Remove ${esc(c)}">✕</button>`;
+    tr.appendChild(th);
+  });
+  const thTotal = document.createElement('th'); thTotal.className = 'total-hdr'; thTotal.textContent = 'Total'; tr.appendChild(thTotal);
+  const thead = document.getElementById('thead'); thead.innerHTML = ''; thead.appendChild(tr);
+  thead.parentElement.style.setProperty('--cols', day.clients.length);
+}
+
+function renderBody(day) {
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  const { lo, hi } = viewRange(day);
+
+  SLOTS.forEach(slot => {
+    if (slot.mins < lo || slot.mins >= hi) return;
+    const m = slot.mins % 60;
+    const tr = document.createElement('tr');
+    tr.className = (slot.mins < 450 ? 'overnight' : 'working') + (m === 0 ? ' hour-start' : '');
+    tr.dataset.time = slot.time;
+
+    const tdTime = document.createElement('td'); tdTime.className = 'time-cell'; tdTime.title = slot.label;
+    tdTime.textContent = m ? `:${pad(m)}` : fmtRange(slot.mins); tr.appendChild(tdTime);
+
+    day.clients.forEach((c, i) => {
+      const td = document.createElement('td'); td.className = 'client-cell';
+      td.dataset.time = slot.time; td.dataset.ci = i;
+      tr.appendChild(td);
+    });
+
+    const tdTotal = document.createElement('td'); tdTotal.className = 'total-cell'; tr.appendChild(tdTotal);
+    tbody.appendChild(tr);
+  });
+  decorateCells(day);
+  markNow();
+}
+
+// Consecutive slots with the same client + task render as one block, labelled at its top
+function runKey(b) { return b ? `${bClient(b)}|${bTaskId(b) || ''}|${bOtherText(b)}` : ''; }
+
+function decorateCells(day) {
+  const { clients, blocks } = day;
+  document.querySelectorAll('#tbody td.client-cell').forEach(cell => {
+    const si = slotIdx(cell.dataset.time), b = blocks[cell.dataset.time], c = clients[+cell.dataset.ci];
+    cell.className = 'client-cell'; cell.textContent = ''; cell.removeAttribute('title');
+    if (bClient(b) !== c) return;
+    const key = runKey(b), label = taskLabel(c, b);
+    const runStart = !cell.parentElement.previousElementSibling || runKey(blocks[SLOTS[si - 1]?.time]) !== key;
+    const runEnd = runKey(blocks[SLOTS[si + 1]?.time]) !== key;
+    const hourEnd = SLOTS[si + 1] && SLOTS[si + 1].mins % 60 === 0;   // next row starts a new hour
+    cell.className = 'client-cell sel' + (label ? '' : ' no-task') + (runStart ? ' run-start' : '') + (runEnd ? ' run-end' : '') + (runEnd && hourEnd ? ' hour-end' : '');
+    cell.title = `${c} — ${label || 'no task yet (click to pick one)'}`;
+    if (runStart) {
+      let run = 1, row = cell.parentElement.nextElementSibling;
+      while (row && runKey(blocks[row.dataset.time]) === key) { run++; row = row.nextElementSibling; }
+      cell.innerHTML = `<span class="cell-lbl${run === 1 ? ' single' : ''}" style="--run:${run}">${esc(label || 'no task')}</span>`;
+    }
+  });
+  document.querySelectorAll('#tbody tr[data-time]').forEach(row => {
+    const tc = row.querySelector('.total-cell');
+    if (tc) tc.textContent = bClient(blocks[row.dataset.time]) ? '0.25' : '';
+  });
+}
+
+// The current slot gets a red label; the red line sits at the exact time, so it starts on the
+// slot's top edge (e.g. the 1:15 line at 1:15) and moves down every minute to reach the next at 1:30.
+function markNow() {
+  const idx = currentDate === todayStr() ? nowSlotIdx() : -1;
+  let nowRow = null;
+  document.querySelectorAll('#tbody tr[data-time]').forEach(r => {
+    const isNow = slotIdx(r.dataset.time) === idx;
+    r.classList.toggle('now-row', isNow);
+    if (isNow) nowRow = r;
+  });
+  placeNowLine(nowRow);
+}
+
+function placeNowLine(row) {
+  const wrap = document.getElementById('tableWrap'), line = document.getElementById('nowLine'), tag = document.getElementById('nowTag');
+  const rowBox = row && row.getBoundingClientRect();
+  if (!row || !rowBox.height) { line.style.display = 'none'; return; }  // not today, outside the shown hours, or tab hidden
+  const d = new Date();
+  const frac = ((d.getMinutes() % 15) + d.getSeconds() / 60) / 15;
+  const y = rowBox.top - wrap.getBoundingClientRect().top + wrap.scrollTop + frac * rowBox.height;
+  line.style.display = 'block';
+  line.style.top = `${y - 1}px`;                                   // centre the 2px line on the exact time
+  line.style.width = `${document.querySelector('#tableWrap table').offsetWidth}px`;
+  const h12 = d.getHours() % 12 || 12, mm = pad(d.getMinutes());
+  tag.dataset.full = `${h12}:${mm} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
+  tag.dataset.short = `${h12}:${mm}`;
+}
+
+function scrollToNow() {
+  const wrap = document.getElementById('tableWrap'), row = document.querySelector('#tbody tr.now-row');
+  if (row && row.offsetTop > wrap.clientHeight - 60) wrap.scrollTop = row.offsetTop - wrap.clientHeight / 2;
+}
+
+function renderFoot(day) {
+  const totals = calcTotals(day);
+  let html = '<tr><td>Sums</td>';
+  day.clients.forEach(c => { const t = totals.byClient[c] || 0; html += t > 0 ? `<td>${t.toFixed(2)}</td>` : '<td class="zero">–</td>'; });
+  html += `<td>${totals.grand.toFixed(2)}</td></tr>`;
+  document.getElementById('tfoot').innerHTML = html;
+}
+
+function renderDescs(day) {
+  autoFillDescs(day);
+  const totals = calcTotals(day);
+  const container = document.getElementById('descRows');
+  container.innerHTML = '';
+  let hidden = 0;
+  day.clients.forEach((c, i) => {
+    const hrs = totals.byClient[c] || 0;
+    const isManual = !!day.descManual[c];
+    const desc = day.descriptions[c] || '';
+    if (!showAllDescs && !hrs && !desc) { hidden++; return; }
+    const row = document.createElement('div'); row.className = 'desc-row';
+    const label = document.createElement('div'); label.className = 'desc-label';
+    label.innerHTML = `${esc(c)}<small>${hrs > 0 ? hrs.toFixed(2) + ' hrs' : '–'}</small>`;
+    const regenBtn = document.createElement('button');
+    regenBtn.className = 'regen-btn'; regenBtn.dataset.ci = i; regenBtn.title = 'Regenerate from tasks'; regenBtn.textContent = '↺ auto-fill';
+    label.appendChild(regenBtn);
+    const ta = document.createElement('textarea');
+    ta.className = 'desc-textarea' + (isManual ? '' : ' auto-mode') + (desc.length > 125 ? ' over-limit' : ''); ta.dataset.ci = i;
+    ta.placeholder = isManual ? 'Type description…' : 'Auto-fills from task selections…'; ta.value = desc;
+    const countEl = document.createElement('div');
+    countEl.className = 'char-count' + (desc.length > 125 ? ' over' : ''); countEl.textContent = `${desc.length}/125`;
+    row.appendChild(label); row.appendChild(ta); row.appendChild(countEl);
+    container.appendChild(row);
+  });
+  if (!container.children.length) {
+    container.appendChild(Object.assign(document.createElement('p'), { className: 'desc-empty', textContent: 'Log time above and descriptions fill in automatically from the tasks you pick.' }));
+  }
+  if (hidden || showAllDescs) {
+    const more = document.createElement('button'); more.className = 'desc-more';
+    more.textContent = hidden ? `+ Show ${hidden} more client${hidden !== 1 ? 's' : ''} (no time logged)` : 'Hide clients with no time';
+    more.onclick = () => { showAllDescs = !showAllDescs; renderDescs(getDay(currentDate)); };
+    container.appendChild(more);
+  }
+}
+
+function renderBurnRate() {
+  const d = new Date(currentDate + 'T12:00:00');
+  const monthName = d.toLocaleString('default', { month: 'long', year: 'numeric' });
+  const data = calcMonthlyHours(), wd = monthWorkdays();
+  const section = document.getElementById('burnSection'); section.innerHTML = '';
+  if (!data.length) return;
+  const hdr = document.createElement('div'); hdr.className = 'burn-hdr';
+  hdr.innerHTML = `<strong>Monthly Burn Rate <em class="burn-hint"><i class="hint-mouse">· drag to reorder</i><i class="hint-touch">· press and hold to reorder</i></em></strong><span>${monthName} · ${wd.done} of ${wd.total} working days done</span>`; section.appendChild(hdr);
+  const grid = document.createElement('div'); grid.className = 'burn-grid';
+  data.forEach((g, idx) => {
+    const { label, target, hours } = g;
+    const pc = burnPacing(g, wd);
+    const fillPct = Math.min(100, (hours / target) * 100);
+    const isOver = pc.status === 'over', isWarn = pc.status === 'behind';
+    const paceTxt = { over: 'over target', start: 'month just started', on: 'on pace', ahead: `${fmtHrs(Math.abs(pc.diff))}h ahead of pace`, behind: `${fmtHrs(Math.abs(pc.diff))}h behind pace` }[pc.status];
+    const card = document.createElement('div'); card.className = 'burn-card'; card.tabIndex = 0;
+    card.dataset.i = idx; card.dataset.name = label; card.title = `${label} — drag to reorder (keyboard: Alt+← / Alt+→)`;
+    const lbl = document.createElement('div'); lbl.className = 'burn-card-label';
+    lbl.innerHTML = `<strong>${esc(label)}</strong><span class="${isOver ? 'over' : ''}">${fmtHrs(hours)} / ${target} hrs</span>`;
+    const track = document.createElement('div'); track.className = 'burn-track';
+    const fill = document.createElement('div'); fill.className = 'burn-fill' + (fillPct >= 100 ? ' done' : isWarn ? ' warn' : ''); fill.style.width = `${fillPct}%`;
+    const pace = document.createElement('div'); pace.className = 'burn-pace'; pace.style.left = `${wd.total ? Math.min(100, pc.expected / target * 100) : 0}%`;
+    pace.title = `Even pace after ${wd.done} working day${wd.done === 1 ? '' : 's'}: ${fmtHrs(Math.round(pc.expected * 4) / 4)}h`;
+    track.appendChild(fill); track.appendChild(pace);
+    const pctEl = document.createElement('div'); pctEl.className = 'burn-pct'; 
+    pctEl.innerHTML = `${Math.round(fillPct)}% · <b class="pace-chip pace-${pc.status}">${paceTxt}</b>`;
+    card.appendChild(lbl); card.appendChild(track); card.appendChild(pctEl);
+    if (pc.projected != null && pc.status !== 'over' && wd.done < wd.total) {
+      const pr = document.createElement('div'); pr.className = 'burn-proj';
+      const p = Math.round(pc.projected);
+      pr.textContent = `On track for ~${p}h by month end` + (p < target * 0.95 ? ` (${target - p}h short)` : p > target * 1.05 ? ` (${p - target}h over)` : '');
+      card.appendChild(pr);
+    }
+    grid.appendChild(card);
+  });
+  section.appendChild(grid);
+  eggHook('burn');
+}
+
+// ── Targeted updates ─────────────────────────────────────────
+function refreshCells(day) {
+  decorateCells(day);
+  renderFoot(day);
+  featHook('render', day);
+}
+
+function updateTotalDisplay(day) {
+  const { grand } = calcTotals(day);
+  const el = document.getElementById('totalDisplay');
+  el.textContent = `${grand.toFixed(2)} / 8.0 hrs`; el.className = grand >= 8 ? 'done' : '';
+  const fill = document.getElementById('totalFill');
+  fill.style.width = `${Math.min(100, grand / 8 * 100)}%`; fill.classList.toggle('done', grand >= 8);
+}
+
+function updateDayInfo() {
+  const n = Object.keys(db).filter(d => Object.keys(db[d]?.blocks || {}).length > 0).length;
+  document.getElementById('dayInfo').textContent = n > 0 ? `${n} day${n !== 1 ? 's' : ''} with entries` : '';
+}
+
+// Optional easter eggs (easter-eggs.js) listen for these events. If that file is missing or breaks, the app works the same.
+function eggHook(name, data) { try { window.EGGS?.[name]?.(data); } catch (e) { console.warn('easter egg:', name, e); } }
+
+function afterBlockChange(day) {
+  autoFillDescs(day); dbSave();
+  refreshCells(day); updateTotalDisplay(day); renderDescs(day); renderBurnRate();
+  eggHook('logged');
+}
+
+// ── Task Popover ─────────────────────────────────────────────
+const popoverEl = document.getElementById('taskPopover');
+let popoverOutsideHandler = null;
+
+function showPopover(anchorEl, time, client, day) {
+  hidePopover();
+  const tasks = clientTodos(client).filter(t => !t.done);
+  const custom = getCustomTasks(client);
+  const currentTaskId = bTaskId(day.blocks[time]);
+  const currentOtherText = bOtherText(day.blocks[time]);
+  popoverEl.innerHTML = '';
+
+  const hdr = document.createElement('div'); hdr.className = 'pop-header'; hdr.textContent = client; popoverEl.appendChild(hdr);
+
+  // Regular to-do tasks
+  tasks.forEach(t => {
+    const btn = document.createElement('button');
+    btn.className = 'pop-opt' + (t.id === currentTaskId ? ' is-sel' : '');
+    btn.textContent = t.task; btn.title = t.task;
+    btn.onclick = () => { setBlock(day, time, client, t.id === currentTaskId ? null : t.id); afterBlockChange(day); hidePopover(); };
+    popoverEl.appendChild(btn);
+  });
+
+  // Custom saved "Other" items
+  if (custom.length) {
+    const s0 = document.createElement('div'); s0.className = 'pop-sep'; popoverEl.appendChild(s0);
+    const ch = document.createElement('div'); ch.className = 'pop-header'; ch.style.fontSize = '10px'; ch.textContent = 'Saved'; popoverEl.appendChild(ch);
+    custom.forEach(text => {
+      const isSel = currentTaskId === '__other__' && currentOtherText === text;
+      const row = document.createElement('div'); row.className = 'pop-saved-row';
+      const btn = document.createElement('button');
+      btn.className = 'pop-opt' + (isSel ? ' is-sel' : '');
+      btn.textContent = text; btn.title = text;
+      btn.onclick = () => { setBlock(day, time, client, '__other__', isSel ? '' : text); afterBlockChange(day); hidePopover(); };
+      const delBtn = document.createElement('button');
+      delBtn.className = 'pop-saved-del'; delBtn.title = 'Remove from saved'; delBtn.textContent = '✕';
+      delBtn.onclick = e => {
+        e.stopPropagation();
+        removeCustomTask(client, text);
+        showPopover(anchorEl, time, client, day);
+      };
+      row.appendChild(btn); row.appendChild(delBtn);
+      popoverEl.appendChild(row);
+    });
+  }
+
+  // Standing meeting options
+  const s1 = document.createElement('div'); s1.className = 'pop-sep'; popoverEl.appendChild(s1);
+  [['__meeting_int__', 'Standing Mtg (Internal)'], ['__meeting_cli__', 'Standing Mtg (Client)']].forEach(([id, label]) => {
+    const btn = document.createElement('button');
+    btn.className = 'pop-opt' + (currentTaskId === id ? ' is-sel' : '');
+    btn.textContent = label;
+    btn.onclick = () => { setBlock(day, time, client, currentTaskId === id ? null : id); afterBlockChange(day); hidePopover(); };
+    popoverEl.appendChild(btn);
+  });
+
+  // Other (freeform — gets saved to custom list)
+  const s2 = document.createElement('div'); s2.className = 'pop-sep'; popoverEl.appendChild(s2);
+  const isUnsavedOther = currentTaskId === '__other__' && currentOtherText && !custom.includes(currentOtherText);
+  const otherBtn = document.createElement('button');
+  otherBtn.className = 'pop-opt' + (isUnsavedOther ? ' is-sel' : '');
+  otherBtn.textContent = isUnsavedOther ? `Other: ${currentOtherText}` : 'Other (new…)';
+  otherBtn.onclick = () => {
+    otherBtn.style.display = 'none';
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'padding:6px 10px 8px; display:flex; flex-direction:column; gap:6px;';
+    const lbl = document.createElement('div'); lbl.style.cssText = 'font-size:11px; color:#888;';
+    lbl.textContent = 'Describe task (saved as quick option):';
+    const inp = document.createElement('input');
+    inp.type = 'text'; inp.value = isUnsavedOther ? currentOtherText : '';
+    inp.placeholder = 'e.g. team lunch, prep call…';
+    inp.style.cssText = 'border:1px solid #d1d5db; border-radius:4px; padding:5px 8px; font-size:12px; font-family:inherit; width:100%;';
+    const row = document.createElement('div'); row.style.cssText = 'display:flex; gap:6px;';
+    const okBtn = document.createElement('button');
+    okBtn.textContent = 'OK';
+    okBtn.style.cssText = 'flex:1; background:#1b3a5c; color:#fff; border:none; border-radius:4px; padding:5px 0; font-size:12px; cursor:pointer;';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.textContent = 'Cancel';
+    cancelBtn.style.cssText = 'flex:1; background:#f3f4f6; border:1px solid #ddd; border-radius:4px; padding:5px 0; font-size:12px; cursor:pointer;';
+    const doConfirm = () => {
+      const text = inp.value.trim();
+      setBlock(day, time, client, '__other__', text);
+      if (text) addCustomTask(client, text);
+      afterBlockChange(day); hidePopover();
+    };
+    okBtn.onclick = doConfirm;
+    cancelBtn.onclick = () => { wrap.remove(); otherBtn.style.display = ''; };
+    inp.onkeydown = e => { if (e.key === 'Enter') doConfirm(); if (e.key === 'Escape') cancelBtn.click(); };
+    row.appendChild(okBtn); row.appendChild(cancelBtn);
+    wrap.appendChild(lbl); wrap.appendChild(inp); wrap.appendChild(row);
+    popoverEl.appendChild(wrap);
+    setTimeout(() => inp.focus(), 0);
+  };
+  popoverEl.appendChild(otherBtn);
+
+  const sep = document.createElement('div'); sep.className = 'pop-sep'; popoverEl.appendChild(sep);
+  const clearBtn = document.createElement('button');
+  clearBtn.className = 'pop-opt pop-clear'; clearBtn.textContent = '✕  Clear this slot';
+  clearBtn.onclick = () => { delete day.blocks[time]; afterBlockChange(day); hidePopover(); };
+  popoverEl.appendChild(clearBtn);
+
+  popoverEl.style.display = 'block';
+  if (window.innerWidth <= 640) {
+    popoverEl.classList.add('mobile-sheet');
+    popoverEl.style.left = ''; popoverEl.style.top = '';
+  } else {
+    popoverEl.classList.remove('mobile-sheet');
+    const rect = anchorEl.getBoundingClientRect();
+    const pw = popoverEl.offsetWidth, ph = popoverEl.offsetHeight;
+    let left = rect.left;
+    if (left + pw > window.innerWidth - 8) left = window.innerWidth - pw - 8;
+    // Open upward when there isn't room below the cell
+    let top = rect.bottom + 4;
+    if (top + ph > window.innerHeight - 8) top = Math.max(8, rect.top - ph - 4);
+    popoverEl.style.left = `${Math.max(4, left)}px`;
+    popoverEl.style.top = `${top}px`;
+  }
+
+  setTimeout(() => {
+    popoverOutsideHandler = e => { if (!popoverEl.contains(e.target)) hidePopover(); };
+    document.addEventListener('click', popoverOutsideHandler);
+  }, 0);
+}
+
+function hidePopover() {
+  popoverEl.style.display = 'none';
+  popoverEl.classList.remove('mobile-sheet');
+  if (popoverOutsideHandler) { document.removeEventListener('click', popoverOutsideHandler); popoverOutsideHandler = null; }
+}
+
+// ── Drag-to-fill ─────────────────────────────────────────────
+let drag = null;
+let dragStartXY = null;
+const tbody = document.getElementById('tbody');
+
+function startDrag(cell, x, y) {
+  dragStartXY = { x, y };
+  drag = { ci: +cell.dataset.ci, startTime: cell.dataset.time, startCell: cell, moved: false };
+}
+
+// Once the pointer passes the threshold, start painting with the start cell's task (if it's this client)
+function beginDragIfMoved(x, y, threshold) {
+  if (drag.moved || Math.abs(x - dragStartXY.x) + Math.abs(y - dragStartXY.y) <= threshold) return;
+  drag.moved = true;
+  const day = getDay(currentDate);
+  drag.client = day.clients[drag.ci];
+  const sb = day.blocks[drag.startTime];
+  const sbMatch = bClient(sb) === drag.client;
+  drag.taskId = sbMatch ? bTaskId(sb) : null;
+  drag.otherText = sbMatch ? bOtherText(sb) : '';
+  tbody.classList.add('dragging');
+  hidePopover();
+  paintCell(drag.startCell, drag.startTime, day);
+  renderFoot(day); updateTotalDisplay(day);
+}
+
+function endDrag() {
+  if (!drag) return;
+  const d = drag; drag = null; dragStartXY = null;
+  tbody.classList.remove('dragging');
+  const day = getDay(currentDate);
+  if (!d.moved) {
+    const client = day.clients[d.ci];
+    const existingClient = bClient(day.blocks[d.startTime]);
+    if (existingClient !== client) {
+      setBlock(day, d.startTime, client, null);
+      autoFillDescs(day); dbSave();
+      refreshCells(day); updateTotalDisplay(day); renderDescs(day); renderBurnRate();
+    }
+    showPopover(d.startCell, d.startTime, client, day);
+  } else {
+    autoFillDescs(day); dbSave();
+    refreshCells(day); renderDescs(day); renderBurnRate();
+  }
+  eggHook('logged');
+}
+
+tbody.addEventListener('mousedown', e => {
+  const cell = e.target.closest('.client-cell');
+  if (!cell || e.button !== 0) return;
+  e.preventDefault();
+  startDrag(cell, e.clientX, e.clientY);
+});
+
+document.addEventListener('mousemove', e => { if (drag) beginDragIfMoved(e.clientX, e.clientY, 5); });
+
+tbody.addEventListener('mouseover', e => {
+  if (!drag || !drag.moved) return;
+  const cell = e.target.closest('.client-cell');
+  if (!cell || +cell.dataset.ci !== drag.ci) return;
+  const day = getDay(currentDate);
+  paintCell(cell, cell.dataset.time, day);
+  renderFoot(day); updateTotalDisplay(day);
+});
+
+document.addEventListener('mouseup', endDrag);
+
+// Touch: a tap logs the slot / opens the task menu, a swipe scrolls the grid as normal, and pressing
+// and holding for a moment before dragging fills a range. (The browser's scrolling is only blocked once a
+// hold has started, so swipes that begin on a cell are never turned into painted time.)
+let touchPress = null;   // { cell, x, y, held, timer, raf }
+
+function touchPaintAt(x, y) {
+  const cell = document.elementFromPoint(x, y)?.closest('.client-cell');
+  if (cell && drag && +cell.dataset.ci === drag.ci) {
+    const day = getDay(currentDate);
+    paintCell(cell, cell.dataset.time, day);
+    renderFoot(day); updateTotalDisplay(day);
+  }
+}
+
+// While a fill is in progress, holding the finger near the top or bottom of the visible time rows scrolls the
+// grid (measured between the sticky header and the sticky Sums row, which sit over the edges)
+function touchEdgeScroll() {
+  if (!touchPress || !touchPress.held) return;
+  const wrap = document.getElementById('tableWrap'), zone = 40;
+  const top = document.querySelector('#thead th').getBoundingClientRect().bottom;
+  const bottom = document.querySelector('#tfoot td')?.getBoundingClientRect().top ?? wrap.getBoundingClientRect().bottom;
+  let v = 0;
+  if (touchPress.y < top + zone) v = -Math.min(1, (top + zone - touchPress.y) / zone) * 12;
+  else if (touchPress.y > bottom - zone) v = Math.min(1, (touchPress.y - (bottom - zone)) / zone) * 12;
+  if (v && drag && drag.moved) { wrap.scrollTop += v; touchPaintAt(touchPress.x, Math.min(Math.max(touchPress.y, top + 2), bottom - 2)); }
+  touchPress.raf = requestAnimationFrame(touchEdgeScroll);
+}
+
+function touchPressEnd(commit) {
+  const tp = touchPress; touchPress = null;
+  if (!tp) return null;
+  clearTimeout(tp.timer); cancelAnimationFrame(tp.raf);
+  tp.cell.classList.remove('touch-held');
+  if (!commit) { if (drag) endDrag(); return tp; }
+  return tp;
+}
+
+tbody.addEventListener('touchstart', e => {
+  const cell = e.target.closest('.client-cell');
+  if (!cell || e.touches.length !== 1) return;
+  const t = e.touches[0];
+  touchPress = { cell, x: t.clientX, y: t.clientY, held: false };
+  touchPress.timer = setTimeout(() => {
+    if (!touchPress) return;
+    touchPress.held = true; cell.classList.add('touch-held'); navigator.vibrate?.(10);
+    touchPress.raf = requestAnimationFrame(touchEdgeScroll);
+  }, 320);
+}, { passive: true });
+
+document.addEventListener('touchmove', e => {
+  if (!touchPress) return;
+  const t = e.touches[0];
+  if (!touchPress.held) {
+    // moved before the hold registered: it's a scroll, so leave it to the browser
+    if (Math.abs(t.clientX - touchPress.x) + Math.abs(t.clientY - touchPress.y) > 8) touchPressEnd(true);
+    return;
+  }
+  e.preventDefault();
+  touchPress.x = t.clientX; touchPress.y = t.clientY;
+  if (!drag) {                                   // first movement after the hold: start filling from the pressed slot
+    startDrag(touchPress.cell, touchPress.x0 ?? t.clientX, touchPress.y0 ?? t.clientY);
+    beginDragIfMoved(t.clientX, t.clientY, -1);
+    touchPress.cell.classList.remove('touch-held');
+  }
+  touchPaintAt(t.clientX, t.clientY);
+}, { passive: false });
+
+document.addEventListener('touchend', e => {
+  const tp = touchPressEnd(true);
+  if (!tp) return;
+  if (e.cancelable) e.preventDefault();          // we handled it: no emulated mouse events or click afterwards
+  if (drag) { endDrag(); return; }               // finished a hold-and-drag fill
+  startDrag(tp.cell, tp.x, tp.y); endDrag();     // a tap (or a hold released without moving): log the slot and open the menu
+}, { passive: false });
+document.addEventListener('touchcancel', () => { touchPressEnd(false); });
+tbody.addEventListener('contextmenu', e => { if (touchPress) e.preventDefault(); });
+
+function paintCell(cell, time, day) {
+  setBlock(day, time, drag.client, drag.taskId, drag.otherText || '');
+  cell.className = 'client-cell sel' + (drag.taskId ? '' : ' no-task');
+  const tc = cell.closest('tr')?.querySelector('.total-cell');
+  if (tc) tc.textContent = '0.25';
+}
+
+// ── Actions ──────────────────────────────────────────────────
+// Restores a day from a JSON snapshot (used by Undo)
+function restoreDay(date, snap) { db[date] = JSON.parse(snap); dbSave(); refreshVisible(); }
+
+function removeClient(idx) {
+  const date = currentDate, day = getDay(date), name = day.clients[idx], snap = JSON.stringify(day);
+  day.clients.splice(idx, 1);
+  SLOTS.forEach(s => { if (bClient(day.blocks[s.time]) === name) delete day.blocks[s.time]; });
+  delete day.descriptions[name]; delete day.descManual[name];
+  dbSave(); renderAll();
+  if (document.getElementById('tab-todos').classList.contains('active')) renderTodosTab();
+  toast(`Removed ${name} from ${fmtDay(date)}.`, () => restoreDay(date, snap));
+}
+
+const addClientBtn = document.getElementById('addClientBtn');
+const addClientForm = document.getElementById('addClientForm');
+const addClientInp = document.getElementById('addClientInp');
+
+function openAddClient() {
+  const day = getDay(currentDate);
+  const known = new Set([...config.defaultClients, ...Object.values(db).flatMap(d => d.clients || [])]);
+  document.getElementById('clientSuggest').innerHTML = [...known].filter(c => !day.clients.includes(c)).map(c => `<option value="${esc(c)}">`).join('');
+  addClientBtn.hidden = true; addClientForm.hidden = false;
+  addClientInp.value = ''; addClientInp.focus();
+}
+function closeAddClient() { addClientForm.hidden = true; addClientBtn.hidden = false; }
+
+function addClient(name) {
+  const day = getDay(currentDate);
+  if (day.clients.some(c => c.toLowerCase() === name.toLowerCase())) { toast(`${name} is already on this day.`); addClientInp.select(); return; }
+  day.clients.push(name); dbSave(); renderAll(); closeAddClient();
+  if (document.getElementById('tab-todos').classList.contains('active')) renderTodosTab();
+  toast(`Added ${name}.`);
+}
+
+function clearDay() {
+  const date = currentDate, day = getDay(date);
+  if (!Object.keys(day.blocks).length) { toast('Nothing logged on this day.'); return; }
+  const snap = JSON.stringify(day);
+  day.blocks = {}; day.descManual = {};
+  dbSave(); renderAll();
+  toast(`Cleared ${fmtDay(date)}.`, () => restoreDay(date, snap));
+}
+
+function csvCell(v) { const s = String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }
+
+function exportCSV() {
+  const day = getDay(currentDate); const totals = calcTotals(day);
+  const header = ['Time', ...day.clients, 'Task', 'Total (hrs)'];
+  const rows = SLOTS.map(s => {
+    const b = day.blocks[s.time]; const selC = bClient(b);
+    const taskName = selC ? taskLabel(selC, b) : '';
+    return [s.label, ...day.clients.map(c => selC === c ? 1 : 0), taskName, selC ? 0.25 : 0];
+  });
+  const sumsRow = ['SUMS', ...day.clients.map(c => (totals.byClient[c]||0).toFixed(2)), '', totals.grand.toFixed(2)];
+  const csv = [header, ...rows, sumsRow].map(r => r.map(csvCell).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.download = `time-tracker-${currentDate}.csv`; a.click();
+}
+
+// ── To-Do Tab ────────────────────────────────────────────────
+const TODO_EXCLUDED = new Set(['Flex']);
+
+function allTodoGroups() {
+  const day = getDay(currentDate); const groups = new Set();
+  day.clients.forEach(c => { if (!TODO_EXCLUDED.has(c)) groups.add(getTodoGroup(c)); });
+  Object.keys(todos).forEach(g => { if (!TODO_EXCLUDED.has(g)) groups.add(g); });
+  return [...groups];
+}
+
+// To-dos are stored per client list (or a combined list, see getTodoGroup) but shown per burn rate group,
+// in the order set in Settings. Lists outside every group come after.
+function burnGroupForKey(key) {
+  return config.burnRates.find(r => r.label === key || r.clients.some(c => getTodoGroup(c) === key)) || null;
+}
+function todoSections() {
+  const groups = config.burnRates.map(r => ({ id: 'br:' + r.id, label: r.label, burn: r, keys: [] }));
+  const other = [];
+  allTodoGroups().forEach(k => {
+    const r = burnGroupForKey(k);
+    if (r) groups.find(s => s.burn === r).keys.push(k);
+    else other.push({ id: 'key:' + k, label: k, burn: null, keys: [k] });
+  });
+  return [...groups.filter(s => s.keys.length), ...other];
+}
+function sectionForKey(key) {
+  return todoSections().find(s => s.keys.includes(key)) || { id: 'key:' + key, label: key, burn: null, keys: [key] };
+}
+const isSectionId = id => id === '__all__' || /^(br|key):/.test(id || '');
+const sectionOpenCount = sec => sec.keys.reduce((n, k) => n + clientTodos(k).filter(t => !t.done).length, 0);
+
+function renderTodosTab() {
+  const sections = todoSections();
+  // Links from Home pass a client list name; open the group that contains it.
+  if (activeTodoGroup && !isSectionId(activeTodoGroup)) activeTodoGroup = sectionForKey(activeTodoGroup).id;
+  if (!activeTodoGroup || (activeTodoGroup !== '__all__' && !sections.some(s => s.id === activeTodoGroup))) {
+    activeTodoGroup = sections[0]?.id || null;
+  }
+  const pillsEl = document.getElementById('todoClientPills'); pillsEl.innerHTML = '';
+  const pillHtml = (label, n) => esc(label) + (n ? `<span class="pill-count">${n}</span>` : '');
+  const allBtn = document.createElement('button');
+  allBtn.className = 'todo-pill' + (activeTodoGroup === '__all__' ? ' active' : '');
+  allBtn.innerHTML = pillHtml('All', sections.reduce((n, s) => n + sectionOpenCount(s), 0));
+  allBtn.onclick = () => { activeTodoGroup = '__all__'; renderTodosTab(); };
+  pillsEl.appendChild(allBtn);
+  sections.forEach(sec => {
+    const btn = document.createElement('button');
+    btn.className = 'todo-pill' + (sec.id === activeTodoGroup ? ' active' : '');
+    btn.innerHTML = pillHtml(sec.label, sectionOpenCount(sec));
+    btn.title = sec.burn ? `Burn rate group: ${sec.burn.clients.join(', ')}` : sec.label;
+    btn.onclick = () => { activeTodoGroup = sec.id; renderTodosTab(); };
+    pillsEl.appendChild(btn);
+  });
+  if (activeTodoGroup) renderTodoList(activeTodoGroup);
+}
+
+function renderTodoList(group) {
+  const isAll = group === '__all__';
+  const container = document.getElementById('todoContent'); container.innerHTML = '';
+  const today = todayStr();
+  const sections = todoSections();
+  const sec = isAll ? null : sections.find(s => s.id === group);
+  if (!isAll && !sec) return;
+  // Show which client list each task is in whenever more than one list is on screen
+  const multi = isAll || sec.keys.length > 1;
+
+  if (!isAll) {
+    const h3 = document.createElement('h3'); h3.textContent = sec.label; container.appendChild(h3);
+    if (sec.burn) {
+      const sub = document.createElement('p'); sub.className = 'todo-subtitle';
+      sub.textContent = `Burn rate group · ${sec.burn.clients.join(', ') || 'no clients assigned'}`;
+      container.appendChild(sub);
+    }
+  }
+
+  // Sort bar
+  const sortBar = document.createElement('div'); sortBar.className = 'todo-sort-bar';
+  sortBar.appendChild(document.createTextNode('Sort by:'));
+  [['date', 'Due Date'], ['priority', 'Priority']].forEach(([mode, label]) => {
+    const btn = document.createElement('button');
+    btn.className = 'todo-sort-btn' + (todoSortMode === mode ? ' active' : '');
+    btn.textContent = label;
+    btn.onclick = () => { todoSortMode = mode; renderTodoList(group); };
+    sortBar.appendChild(btn);
+  });
+  container.appendChild(sortBar);
+
+  // Gather tasks. A group tab lists that group's tasks; the All tab lists every task in one flat
+  // list (not split by group), in the chosen order (due date by default). Open tasks come first,
+  // completed ones after them.
+  const gather = secs => secs.flatMap(s => s.keys.flatMap(k => clientTodos(k).map(t => ({ ...t, _g: k }))));
+  const ordered = rows => [...sortedTasks(rows.filter(t => !t.done)), ...sortedTasks(rows.filter(t => t.done))];
+  const allRows = ordered(gather(isAll ? sections : [sec]));
+  const blocks = allRows.length ? [{ rows: allRows }] : [];
+
+  if (!blocks.length) {
+    const p = document.createElement('p'); p.className = 'todo-empty'; p.textContent = 'No tasks yet.'; container.appendChild(p);
+  } else {
+    const table = document.createElement('table'); table.className = 'todo-table';
+    const colHdr = multi
+      ? `<th style="width:28px"></th><th style="width:90px">${isAll ? 'Group' : 'Client'}</th><th>Task</th><th style="width:72px">Priority</th><th style="width:115px">Due Date</th><th style="width:75px">Time</th><th style="width:92px">Repeat</th><th>Notes</th><th style="width:34px"></th>`
+      : `<th style="width:28px"></th><th>Task</th><th style="width:72px">Priority</th><th style="width:115px">Due Date</th><th style="width:75px">Time</th><th style="width:92px">Repeat</th><th>Notes</th><th style="width:34px"></th>`;
+    table.innerHTML = `<thead><tr>${colHdr}</tr></thead>`;
+    const tBody = document.createElement('tbody');
+
+    const addRow = task => {
+      const g = task._g;
+      const tr = document.createElement('tr'); if (task.done) tr.className = 'done-row';
+
+      const tdCb = document.createElement('td'); const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.className = 'done-check'; cb.checked = task.done;
+      cb.onchange = () => { toggleDone(g, task.id); renderTodosTab(); renderBody(getDay(currentDate)); };
+      tdCb.appendChild(cb); tr.appendChild(tdCb);
+
+      if (multi) {
+        const tdG = document.createElement('td'); tdG.style.cssText = 'font-size:11px; color:#666;';
+        tdG.textContent = isAll ? sectionForKey(g).label : g; tr.appendChild(tdG);
+      }
+
+      const tdTask = document.createElement('td'); const inp = document.createElement('input');
+      inp.type = 'text'; inp.className = 'todo-task-inp'; inp.value = task.task;
+      inp.onchange = () => updateTaskField(g, task.id, 'task', inp.value);
+      tdTask.appendChild(inp); tr.appendChild(tdTask);
+
+      const tdPri = document.createElement('td'); const priSel = document.createElement('select');
+      priSel.className = 'todo-priority-sel';
+      PRIORITIES.forEach(p => {
+        const opt = document.createElement('option'); opt.value = p.val; opt.textContent = p.label;
+        if ((task.priority || 0) === p.val) opt.selected = true;
+        priSel.appendChild(opt);
+      });
+      priSel.onchange = () => {
+        updateTaskField(g, task.id, 'priority', +priSel.value);
+        if (todoSortMode === 'priority') renderTodoList(group);
+      };
+      tdPri.appendChild(priSel); tr.appendChild(tdPri);
+
+      const tdDue = document.createElement('td'); const due = document.createElement('input');
+      due.type = 'date'; due.className = 'todo-due-inp'; due.value = task.dueDate || '';
+      if (task.dueDate && task.dueDate < today && !task.done) due.classList.add('overdue');
+      due.onchange = () => {
+        updateTaskField(g, task.id, 'dueDate', due.value);
+        if (todoSortMode === 'date') renderTodoList(group);
+      };
+      tdDue.appendChild(due); tr.appendChild(tdDue);
+
+      const tdTime2 = document.createElement('td'); const timeInp2 = document.createElement('input');
+      timeInp2.type = 'time'; timeInp2.className = 'todo-due-inp'; timeInp2.value = task.dueTime || '';
+      timeInp2.onchange = () => updateTaskField(g, task.id, 'dueTime', timeInp2.value);
+      tdTime2.appendChild(timeInp2); tr.appendChild(tdTime2);
+
+      const tdRep = document.createElement('td'); const repSel = document.createElement('select');
+      repSel.className = 'todo-repeat-sel'; repSel.title = 'Repeat: when you complete it, the next one appears';
+      Object.entries(REPEATS).forEach(([v, l]) => repSel.appendChild(Object.assign(document.createElement('option'), { value: v, textContent: v ? '↻ ' + l : '—', selected: (task.repeat || '') === v })));
+      repSel.onchange = () => updateTaskField(g, task.id, 'repeat', repSel.value);
+      tdRep.appendChild(repSel); tr.appendChild(tdRep);
+
+      const tdNotes = document.createElement('td'); const notesInp = document.createElement('input');
+      notesInp.type = 'text'; notesInp.className = 'todo-notes-inp'; notesInp.value = task.notes || '';
+      notesInp.placeholder = 'Add a note…';
+      notesInp.onchange = () => updateTaskField(g, task.id, 'notes', notesInp.value);
+      tdNotes.appendChild(notesInp); tr.appendChild(tdNotes);
+
+      const tdDel = document.createElement('td'); const del = document.createElement('button');
+      del.className = 'todo-del-btn'; del.textContent = '✕'; del.title = 'Delete task';
+      del.onclick = () => {
+        const snapTodos = JSON.stringify(todos), snapDb = JSON.stringify(db);
+        deleteTask(g, task.id); renderTodosTab();
+        const day = getDay(currentDate); renderBody(day); renderDescs(day);
+        toast(`Deleted “${task.task}”.`, () => {
+          todos = JSON.parse(snapTodos); db = JSON.parse(snapDb); todosSave(); dbSave(); refreshVisible();
+        });
+      };
+      tdDel.appendChild(del); tr.appendChild(tdDel);
+      tBody.appendChild(tr);
+    };
+
+    blocks.forEach(({ rows }) => rows.forEach(addRow));
+    table.appendChild(tBody); container.appendChild(table);
+  }
+
+  if (!isAll) {
+    const addRow = document.createElement('div'); addRow.className = 'add-task-row';
+    const taskInp = document.createElement('input'); taskInp.type = 'text'; taskInp.className = 'add-task-inp'; taskInp.placeholder = 'New task…';
+    // Due date: free text, no year needed; the calendar button still offers a picker
+    const dateWrap = document.createElement('span'); dateWrap.className = 'due-wrap';
+    const dateInp = document.createElement('input'); dateInp.type = 'text'; dateInp.className = 'add-date-inp due-text';
+    dateInp.placeholder = 'Due (e.g. 10/25)'; dateInp.autocomplete = 'off';
+    dateInp.title = 'Type a date like 10/25, Oct 25, tomorrow or fri. The year is optional.';
+    const pickInp = document.createElement('input'); pickInp.type = 'date'; pickInp.className = 'due-picker'; pickInp.tabIndex = -1;
+    const pickBtn = document.createElement('button'); pickBtn.type = 'button'; pickBtn.className = 'due-cal-btn'; pickBtn.title = 'Pick from calendar'; pickBtn.textContent = '📅';
+    const dateHint = document.createElement('span'); dateHint.className = 'due-hint';
+    const showDue = () => {
+      const iso = parseDueDate(dateInp.value);
+      dateInp.classList.toggle('bad', iso === null);
+      dateHint.textContent = iso === null ? 'Not a date' : iso ? fmtDay(iso) + (iso.slice(0, 4) !== todayStr().slice(0, 4) ? `, ${iso.slice(0, 4)}` : '') : '';
+      dateHint.classList.toggle('bad', iso === null);
+      return iso;
+    };
+    dateInp.oninput = showDue;
+    pickBtn.onclick = () => {
+      const iso = parseDueDate(dateInp.value); if (iso) pickInp.value = iso;
+      try { pickInp.showPicker(); } catch { pickInp.focus(); pickInp.click(); }
+    };
+    pickInp.onchange = () => {
+      if (!pickInp.value) return;
+      const [y, m, d] = pickInp.value.split('-').map(Number);
+      dateInp.value = y === +todayStr().slice(0, 4) ? `${m}/${d}` : `${m}/${d}/${y}`;
+      showDue(); taskInp.focus();
+    };
+    dateWrap.appendChild(dateInp); dateWrap.appendChild(pickBtn); dateWrap.appendChild(pickInp); dateWrap.appendChild(dateHint);
+    const timeInp = document.createElement('input'); timeInp.type = 'time'; timeInp.className = 'add-date-inp';
+    const repInp = document.createElement('select'); repInp.className = 'add-date-inp'; repInp.title = 'Repeat';
+    Object.entries(REPEATS).forEach(([v, l]) => repInp.appendChild(Object.assign(document.createElement('option'), { value: v, textContent: v ? '↻ ' + l : '↻ No repeat' })));
+    const addBtn = document.createElement('button'); addBtn.className = 'add-task-btn'; addBtn.textContent = '+ Add';
+    // A group can span several client lists; pick which one the new task goes in.
+    let listSel = null;
+    if (sec.keys.length > 1) {
+      listSel = document.createElement('select'); listSel.className = 'add-date-inp'; listSel.title = 'Client list';
+      sec.keys.forEach(k => listSel.appendChild(Object.assign(document.createElement('option'), { value: k, textContent: k })));
+    }
+    addBtn.onclick = () => {
+      const text = taskInp.value.trim(); if (!text) { taskInp.focus(); return; }
+      const due = showDue();
+      if (due === null) { dateInp.focus(); dateInp.select(); return; }
+      addTask(listSel ? listSel.value : sec.keys[0], text, due, timeInp.value, repInp.value);
+      renderTodosTab(); renderBody(getDay(currentDate));
+      document.querySelector('#todoContent .add-task-inp')?.focus();
+    };
+    taskInp.onkeydown = e => { if (e.key === 'Enter') addBtn.click(); };
+    dateInp.onkeydown = e => { if (e.key === 'Enter') addBtn.click(); };
+    addRow.appendChild(taskInp); if (listSel) addRow.appendChild(listSel); addRow.appendChild(dateWrap); addRow.appendChild(timeInp); addRow.appendChild(repInp); addRow.appendChild(addBtn);
+    container.insertBefore(addRow, sortBar);   // at the top, so adding a task never needs a scroll to the bottom
+  }
+}
+
+// ── Home Tab ─────────────────────────────────────────────────
+function renderHomeTab() {
+  const section = document.getElementById('homeSection'); section.innerHTML = '';
+  const today = todayStr();
+  const cutoffStr = offsetDate(today, 7);
+
+  const overdue = [], dueToday = [], highPri = [], upcoming = [];
+  const labelOf = {};
+  todoSections().forEach(s => s.keys.forEach(k => { labelOf[k] = s.label; }));
+  allTodoGroups().forEach(g => {
+    clientTodos(g).filter(t => !t.done).forEach(t => {
+      const item = { ...t, group: g, groupLabel: labelOf[g] || g };
+      if (t.dueDate && t.dueDate < today) overdue.push(item);
+      else if (t.dueDate === today) dueToday.push(item);
+      else if (t.dueDate && t.dueDate <= cutoffStr) upcoming.push(item);
+      if ((t.priority || 0) === 1 && (!t.dueDate || t.dueDate > today)) highPri.push(item);
+    });
+  });
+  overdue.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  dueToday.sort((a, b) => (a.dueTime || '').localeCompare(b.dueTime || ''));
+  upcoming.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || (a.priority || 9) - (b.priority || 9));
+
+  const grid = document.createElement('div'); grid.className = 'home-grid';
+  grid.appendChild(makeHomePanel('Overdue', overdue, 'overdue', today));
+  grid.appendChild(makeHomePanel('Due Today', dueToday, 'today', today));
+  grid.appendChild(makeHomePanel('High Priority', highPri, 'high', today));
+  grid.appendChild(makeHomePanel('Upcoming (7 days)', upcoming, 'upcoming', today));
+  section.appendChild(grid);
+
+  // Today's time log summary
+  const day = getDay(currentDate);
+  const totals = calcTotals(day);
+  const sumPanel = document.createElement('div'); sumPanel.className = 'home-panel home-time-log';
+  const isToday = currentDate === today;
+  const sh = document.createElement('h2'); sh.textContent = `Time Log — ${isToday ? 'Today' : fmtDay(currentDate)}`; sumPanel.appendChild(sh);
+  const hasTotals = Object.values(totals.byClient).some(v => v > 0);
+  if (!hasTotals) {
+    const p = document.createElement('p'); p.className = 'home-empty'; p.textContent = isToday ? 'No time logged today.' : 'No time logged on this day.'; sumPanel.appendChild(p);
+  } else {
+    day.clients.filter(c => totals.byClient[c] > 0).forEach(c => {
+      const row = document.createElement('div'); row.className = 'home-time-row';
+      row.innerHTML = `<span>${esc(c)}</span><span style="font-weight:bold">${(totals.byClient[c] || 0).toFixed(2)} hrs</span>`;
+      sumPanel.appendChild(row);
+    });
+    const tot = document.createElement('p'); tot.className = 'home-time-total';
+    tot.textContent = `Total: ${totals.grand.toFixed(2)} / 8.0 hrs`; sumPanel.appendChild(tot);
+  }
+  section.appendChild(sumPanel);
+}
+
+function makeHomePanel(title, tasks, type, today) {
+  const panel = document.createElement('div'); panel.className = 'home-panel';
+  const h2 = document.createElement('h2'); h2.textContent = title; panel.appendChild(h2);
+  if (tasks.length) h2.appendChild(Object.assign(document.createElement('span'), { className: `home-count ${type}`, textContent: tasks.length }));
+  if (!tasks.length) {
+    const p = document.createElement('p'); p.className = 'home-empty';
+    p.textContent = type === 'overdue' ? 'All clear!' : 'Nothing here.'; panel.appendChild(p);
+  } else {
+    tasks.slice(0, 10).forEach(t => {
+      const row = document.createElement('div'); row.className = 'home-task-item';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'home-done-cb';
+      cb.onchange = () => { toggleDone(t.group, t.id); renderHomeTab(); };
+      const grp = document.createElement('span'); grp.className = 'home-task-group'; grp.textContent = t.groupLabel; grp.title = `Open ${t.groupLabel} list`;
+      grp.onclick = () => { activeTodoGroup = t.group; showTab('todos'); };
+      const txt = document.createElement('span'); txt.className = 'home-task-text'; txt.textContent = t.task;
+      row.appendChild(cb); row.appendChild(grp); row.appendChild(txt);
+      const pri = t.priority || 0;
+      if (pri === 1) { const b = document.createElement('span'); b.className = 'priority-badge priority-high'; b.textContent = 'High'; row.appendChild(b); }
+      else if (pri === 2) { const b = document.createElement('span'); b.className = 'priority-badge priority-med'; b.textContent = 'Med'; row.appendChild(b); }
+      if (t.dueDate) {
+        const d = new Date(t.dueDate + 'T12:00:00');
+        const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const dueEl = document.createElement('span');
+        dueEl.className = 'home-task-due' + (t.dueDate < today ? ' overdue' : t.dueDate === today ? ' today-due' : '');
+        dueEl.textContent = t.dueTime ? `${label} ${t.dueTime}` : label;
+        row.appendChild(dueEl);
+      }
+      panel.appendChild(row);
+    });
+    if (tasks.length > 10) {
+      const more = document.createElement('p'); more.className = 'home-more';
+      more.textContent = `+${tasks.length - 10} more`; panel.appendChild(more);
+    }
+  }
+  return panel;
+}
+
+// ── Settings Tab ─────────────────────────────────────────────
+let settingsDragSrcIdx = null;
+
+function renderSettings() {
+  renderSettingsClients();
+  renderSettingsBurnRates();
+  renderSyncPanel();
+  featHook('settings');
+}
+
+function renderSettingsClients() {
+  const list = document.getElementById('settingsClientList');
+  list.innerHTML = '';
+
+  config.defaultClients.forEach((c, i) => {
+    const item = document.createElement('div');
+    item.className = 'settings-client-item';
+    item.draggable = true;
+    item.dataset.idx = i;
+
+    const handle = document.createElement('span');
+    handle.className = 'drag-handle';
+    handle.innerHTML = '&#8942;&#8942;'; // vertical dots as drag indicator
+    item.appendChild(handle);
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'settings-client-name';
+    nameSpan.textContent = c;
+    item.appendChild(nameSpan);
+
+    const editBtn = document.createElement('button');
+    editBtn.className = 's-icon-btn';
+    editBtn.title = 'Rename';
+    editBtn.textContent = 'Rename';
+    editBtn.onclick = () => startEditClient(i, item, nameSpan);
+    item.appendChild(editBtn);
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 's-icon-btn del';
+    delBtn.title = 'Remove from defaults';
+    delBtn.textContent = 'Remove';
+    delBtn.onclick = () => deleteSettingsClient(i);
+    item.appendChild(delBtn);
+
+    item.addEventListener('dragstart', e => {
+      settingsDragSrcIdx = i;
+      e.dataTransfer.effectAllowed = 'move';
+      setTimeout(() => item.classList.add('dragging-src'), 0);
+    });
+    item.addEventListener('dragend', () => {
+      item.classList.remove('dragging-src');
+      list.querySelectorAll('.settings-client-item').forEach(el => el.classList.remove('drag-over'));
+    });
+    item.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      list.querySelectorAll('.settings-client-item').forEach(el => el.classList.remove('drag-over'));
+      item.classList.add('drag-over');
+    });
+    item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
+    item.addEventListener('drop', e => {
+      e.preventDefault();
+      item.classList.remove('drag-over');
+      const destIdx = +item.dataset.idx;
+      if (settingsDragSrcIdx !== null && settingsDragSrcIdx !== destIdx) {
+        const [moved] = config.defaultClients.splice(settingsDragSrcIdx, 1);
+        config.defaultClients.splice(destIdx, 0, moved);
+        configSave();
+        renderSettingsClients();
+      }
+    });
+
+    list.appendChild(item);
+  });
+}
+
+function startEditClient(idx, item, nameSpan) {
+  const oldName = config.defaultClients[idx];
+  const inp = document.createElement('input');
+  inp.type = 'text';
+  inp.className = 'settings-client-name-inp';
+  inp.value = oldName;
+  nameSpan.replaceWith(inp);
+
+  // hide edit button while editing
+  const editBtn = item.querySelector('.s-icon-btn:not(.del)');
+  if (editBtn) editBtn.style.display = 'none';
+
+  inp.focus(); inp.select();
+
+  const save = () => {
+    const newName = inp.value.trim();
+    if (editBtn) editBtn.style.display = '';
+    if (!newName || newName === oldName) { renderSettingsClients(); return; }
+    if (config.defaultClients.some((c, j) => c.toLowerCase() === newName.toLowerCase() && j !== idx)) {
+      toast(`"${newName}" already exists.`);
+      inp.focus(); return;
+    }
+    const renameAll = confirm(`Rename "${oldName}" to "${newName}" across all tracked days too?`);
+    if (renameAll) {
+      Object.values(db).forEach(day => {
+        const ci = day.clients.indexOf(oldName);
+        if (ci !== -1) day.clients[ci] = newName;
+        Object.keys(day.blocks).forEach(t => { if (bClient(day.blocks[t]) === oldName) day.blocks[t].client = newName; });
+        if (day.descriptions[oldName] !== undefined) { day.descriptions[newName] = day.descriptions[oldName]; delete day.descriptions[oldName]; }
+        if (day.descManual[oldName] !== undefined) { day.descManual[newName] = day.descManual[oldName]; delete day.descManual[oldName]; }
+      });
+      config.burnRates.forEach(r => {
+        const ci = r.clients.indexOf(oldName);
+        if (ci !== -1) r.clients[ci] = newName;
+      });
+      dbSave();
+    }
+    config.defaultClients[idx] = newName;
+    configSave();
+    renderSettingsClients();
+    renderSettingsBurnRates();
+    if (document.getElementById('tab-tracker').classList.contains('active')) renderAll();
+  };
+
+  inp.onblur = save;
+  inp.onkeydown = e => {
+    if (e.key === 'Enter') { inp.onblur = null; save(); }
+    if (e.key === 'Escape') { inp.onblur = null; renderSettingsClients(); }
+  };
+}
+
+function deleteSettingsClient(idx) {
+  const name = config.defaultClients[idx];
+  if (!confirm(`Remove "${name}" from the default client list?\n\nThis won't delete it from days where it's already added.`)) return;
+  config.defaultClients.splice(idx, 1);
+  config.burnRates.forEach(r => { r.clients = r.clients.filter(c => c !== name); });
+  configSave();
+  renderSettingsClients();
+  renderSettingsBurnRates();
+}
+
+function renderSettingsBurnRates() {
+  const container = document.getElementById('settingsBurnRates');
+  container.innerHTML = '';
+
+  // Collect any clients assigned to burn rate groups but not in defaultClients
+  // so we can still show them as assigned (orphaned) even though they're not in the default list
+  const allKnownClients = new Set(config.defaultClients);
+  config.burnRates.forEach(r => r.clients.forEach(c => allKnownClients.add(c)));
+
+  config.burnRates.forEach((rate, ri) => {
+    const card = document.createElement('div');
+    card.className = 'settings-br-card';
+
+    // Header row
+    const hdr = document.createElement('div');
+    hdr.className = 'settings-br-header';
+
+    const nameInp = document.createElement('input');
+    nameInp.type = 'text';
+    nameInp.className = 'settings-br-name';
+    nameInp.value = rate.label;
+    nameInp.placeholder = 'Group name';
+    nameInp.onchange = () => {
+      const v = nameInp.value.trim();
+      if (v) { config.burnRates[ri].label = v; configSave(); renderBurnRate(); }
+    };
+    hdr.appendChild(nameInp);
+
+    const targetGroup = document.createElement('div');
+    targetGroup.className = 'br-target-group';
+    targetGroup.appendChild(Object.assign(document.createElement('span'), { textContent: 'Target:' }));
+    const targetInp = document.createElement('input');
+    targetInp.type = 'number';
+    targetInp.className = 'settings-br-target';
+    targetInp.value = rate.target;
+    targetInp.min = 1; targetInp.max = 999; targetInp.step = 1;
+    targetInp.onchange = () => {
+      const v = parseFloat(targetInp.value);
+      if (!isNaN(v) && v > 0) { config.burnRates[ri].target = v; configSave(); renderBurnRate(); }
+    };
+    targetGroup.appendChild(targetInp);
+    targetGroup.appendChild(Object.assign(document.createElement('span'), { textContent: 'hrs / mo' }));
+    hdr.appendChild(targetGroup);
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'ctrl-btn danger settings-br-del';
+    delBtn.textContent = 'Remove Group';
+    delBtn.onclick = () => {
+      if (!confirm(`Remove burn rate group "${rate.label}"?`)) return;
+      config.burnRates.splice(ri, 1);
+      configSave();
+      renderSettingsBurnRates();
+      renderBurnRate();
+    };
+    hdr.appendChild(delBtn);
+    card.appendChild(hdr);
+
+    // Client assignment
+    const lbl = document.createElement('div');
+    lbl.className = 'settings-br-lbl';
+    lbl.textContent = 'Assigned Clients:';
+    card.appendChild(lbl);
+
+    const grid = document.createElement('div');
+    grid.className = 'client-checkbox-grid';
+
+    // Show default clients first, then any orphaned clients
+    const displayClients = [
+      ...config.defaultClients,
+      ...[...allKnownClients].filter(c => !config.defaultClients.includes(c))
+    ];
+
+    if (!displayClients.length) {
+      grid.appendChild(Object.assign(document.createElement('span'), { className: 'br-no-clients', textContent: 'No clients defined — add some in Default Client List above.' }));
+    } else {
+      displayClients.forEach(c => {
+        const isChecked = rate.clients.includes(c);
+        const pill = document.createElement('label');
+        pill.className = 'client-cb-pill' + (isChecked ? ' checked' : '');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = isChecked;
+        cb.onchange = () => {
+          if (cb.checked) {
+            if (!config.burnRates[ri].clients.includes(c)) config.burnRates[ri].clients.push(c);
+          } else {
+            config.burnRates[ri].clients = config.burnRates[ri].clients.filter(x => x !== c);
+          }
+          pill.className = 'client-cb-pill' + (cb.checked ? ' checked' : '');
+          configSave();
+          renderBurnRate();
+        };
+        pill.appendChild(cb);
+        pill.appendChild(document.createTextNode(c));
+        grid.appendChild(pill);
+      });
+    }
+    card.appendChild(grid);
+    container.appendChild(card);
+  });
+}
+
+// ── Sync (GitHub Gist) ───────────────────────────────────────
+const SYNC_STORE_KEY = 'stt_sync';
+let syncCfg = { token: '', gistId: '', lastSync: '', autoSync: true };
+
+function syncCfgLoad() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SYNC_STORE_KEY) || 'null');
+    if (s) { syncCfg.token = s.token || ''; syncCfg.gistId = s.gistId || ''; syncCfg.lastSync = s.lastSync || ''; syncCfg.autoSync = s.autoSync !== false; }
+  } catch {}
+}
+function syncCfgSave() { lsSet(SYNC_STORE_KEY, JSON.stringify(syncCfg)); if (syncBooted) renderSyncBadge(); }
+
+const GIST_FILENAME = 'sam-time-tracker.json';
+const BACKUP_KEY = 'stt_backup';
+var syncBooted = false;   // var: markLocalChange can run during startup, before this section
+let syncChecked = false;  // compared with the Gist this session? auto-pushes wait for that
+let syncError = '';
+let connectBusy = false; // the Settings panel re-renders mid-check and can fire a second change event
+let pushTimer = null, pushing = null, pushAgain = false;
+
+const syncOn = () => !!(syncCfg.token && syncCfg.gistId && syncCfg.autoSync);
+const hasUnsynced = () => { const lc = getLastLocalChange(); return !!lc && lc > (syncCfg.lastSync || ''); };
+
+function packAllData(pretty = false) {
+  return JSON.stringify({ v: 1, stt_v1: db, stt_todos: todos, stt_custom: customTasks, stt_config: config, exportedAt: new Date().toISOString() }, null, pretty ? 2 : 0);
+}
+
+// Logged 15-min slots + tasks: used to spot a copy that is suspiciously smaller.
+function dataSize(d) {
+  let n = 0;
+  Object.values(d.stt_v1 || {}).forEach(day => { n += Object.keys(day?.blocks || {}).length; });
+  Object.values(d.stt_todos || {}).forEach(list => { n += (list || []).length; });
+  return n;
+}
+const localSize = () => dataSize({ stt_v1: db, stt_todos: todos });
+
+function saveBackup(reason) {
+  featHook('snapshot', reason);
+  try { lsSet(BACKUP_KEY, JSON.stringify({ savedAt: new Date().toISOString(), reason, data: packAllData() })); }
+  catch (e) { console.warn('Backup not saved', e); }
+}
+
+function unpackAllData(json) {
+  const d = typeof json === 'string' ? JSON.parse(json) : json;
+  if (localSize() > 0) saveBackup('before loading synced data');
+  if (isObj(d.stt_v1)) { db = cleanDb(d.stt_v1); dbSave(false); }
+  if (isObj(d.stt_todos)) { todos = cleanTodos(d.stt_todos); todosSave(false); }
+  if (isObj(d.stt_custom)) { customTasks = cleanCustom(d.stt_custom); customSave(false); }
+  if (cleanConfig(d.stt_config)) { config = d.stt_config; configSave(false); }
+  // Local now matches the Gist exactly.
+  const stamp = d.exportedAt || new Date().toISOString();
+  lsSet('stt_lastChange', stamp);
+  syncCfg.lastSync = stamp;
+  syncCfgSave();
+  undoReset();   // the data was replaced wholesale; older undo steps no longer apply
+}
+
+function gistHeaders(json) {
+  const h = { Authorization: `Bearer ${syncCfg.token}`, Accept: 'application/vnd.github+json' };
+  if (json) h['Content-Type'] = 'application/json';
+  return h;
+}
+async function gistError(resp) {
+  const t = await resp.text().catch(() => '');
+  if (resp.status === 401) return 'GitHub rejected the token (401). It may have expired; create a new one with the gist scope.';
+  if (resp.status === 403) return 'GitHub refused access (403). Check that the token has the gist scope.';
+  if (resp.status === 404) return 'Gist not found (404). Check the Gist ID, and that the token belongs to the same GitHub account.';
+  return `GitHub ${resp.status}: ${t.slice(0, 160)}`;
+}
+
+async function fetchGistContent() {
+  const resp = await fetch(`https://api.github.com/gists/${syncCfg.gistId}`, { headers: gistHeaders(), cache: 'no-store' });
+  if (!resp.ok) throw new Error(await gistError(resp));
+  const file = (await resp.json()).files?.[GIST_FILENAME];
+  if (!file) throw new Error(`File "${GIST_FILENAME}" not found in the Gist.`);
+  // The API truncates files over ~1 MB; fetch the full file in that case.
+  if (file.truncated && file.raw_url) {
+    const raw = await fetch(file.raw_url, { cache: 'no-store' });
+    if (!raw.ok) throw new Error(`Couldn't download the full Gist file (${raw.status}).`);
+    return raw.text();
+  }
+  return file.content;
+}
+
+async function gistPush() {
+  if (!syncCfg.token) throw new Error('Enter a GitHub Personal Access Token first.');
+  if (pushing) { pushAgain = true; return pushing; }
+  pushing = (async () => {
+    setSyncState('syncing');
+    const startedAt = new Date().toISOString();
+    const { gistId } = syncCfg;
+    const resp = await fetch(gistId ? `https://api.github.com/gists/${gistId}` : 'https://api.github.com/gists', {
+      method: gistId ? 'PATCH' : 'POST',
+      headers: gistHeaders(true),
+      body: JSON.stringify({ description: 'SAM TIME TRACKER sync data', public: false, files: { [GIST_FILENAME]: { content: packAllData() } } }),
+    });
+    if (!resp.ok) throw new Error(await gistError(resp));
+    const result = await resp.json();
+    if (!gistId) syncCfg.gistId = result.id;
+    syncCfg.lastSync = startedAt;
+    syncCfgSave();
+    syncChecked = true;
+    setSyncState('ok', 'Saved to Gist');
+    return syncCfg.gistId;
+  })();
+  try { return await pushing; }
+  catch (e) { setSyncState('error', e.message); throw e; }
+  finally {
+    pushing = null;
+    if (pushAgain) { pushAgain = false; if (hasUnsynced()) gistPush().catch(() => {}); }
+  }
+}
+
+async function gistPull() {
+  if (!syncCfg.token) throw new Error('Enter a GitHub Personal Access Token first.');
+  if (!syncCfg.gistId) throw new Error('No Gist ID set — push data first, or enter an existing Gist ID.');
+  setSyncState('syncing');
+  try {
+    unpackAllData(await fetchGistContent());
+    syncChecked = true;
+    setSyncState('ok', 'Synced');
+  } catch (e) { setSyncState('error', e.message); throw e; }
+}
+
+// Status badge in the header (always visible): synced / saving / syncing / offline / failed / local only
+let syncPhase = 'idle';   // idle | pending | syncing | error
+function setSyncState(state, msg = '') {
+  syncError = state === 'error' ? msg : '';
+  syncPhase = state === 'syncing' ? 'syncing' : state === 'pending' ? 'pending' : state === 'error' ? 'error' : 'idle';
+  renderSyncBadge();
+}
+function renderSyncBadge() {
+  const el = document.getElementById('syncIndicator'); if (!el) return;
+  let st, txt, title;
+  if (!syncCfg.token || !syncCfg.gistId) { st = 'local'; txt = 'Local only'; title = 'Not syncing to other devices. Click to set up sync in Settings.'; }
+  else if (!syncCfg.autoSync) { st = 'local'; txt = 'Sync off'; title = 'Auto-sync is off. Click to sync now.'; }
+  else if (syncPhase === 'error') { st = 'error'; txt = 'Sync failed'; title = syncError || 'Sync failed'; }
+  else if (syncPhase === 'syncing') { st = 'syncing'; txt = 'Syncing…'; title = 'Talking to GitHub…'; }
+  else if (navigator.onLine === false) { st = 'offline'; txt = hasUnsynced() ? 'Offline · unsynced' : 'Offline'; title = hasUnsynced() ? 'No connection. Your latest edits are saved here and will upload when you are back online.' : 'No connection.'; }
+  else if (syncPhase === 'pending' || hasUnsynced()) { st = 'pending'; txt = 'Saving…'; title = 'Your latest edits will upload in a moment.'; }
+  else { st = 'ok'; txt = 'Synced'; title = syncCfg.lastSync ? `All devices up to date (last sync ${new Date(syncCfg.lastSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}). Click to check now.` : 'Up to date. Click to check now.'; }
+  el.className = 'st-' + st;
+  el.querySelector('.sync-txt').textContent = txt;
+  el.title = title; el.setAttribute('aria-label', 'Sync status: ' + txt);
+}
+document.getElementById('syncIndicator').onclick = () => {
+  if (!syncCfg.token || !syncCfg.gistId) { showTab('settings'); return; }
+  autoSync({ manual: true }).then(() => toast('Checked: up to date.')).catch(e => toast(e.message));
+};
+window.addEventListener('online', renderSyncBadge); window.addEventListener('offline', renderSyncBadge);
+
+// Compare with the Gist and move data in whichever direction is needed.
+async function autoSync({ manual = false } = {}) {
+  if (!syncCfg.token || !syncCfg.gistId || (!syncCfg.autoSync && !manual)) return false;
+  setSyncState('syncing');
+  try {
+    const content = await fetchGistContent();
+    const remote = JSON.parse(content);
+    const local = getLastLocalChange();
+    const rSize = dataSize(remote), lSize = localSize();
+    const remoteNewer = !!remote.exportedAt && (!local || remote.exportedAt > local);
+
+    if (remoteNewer) {
+      // Never silently swap a full browser for a nearly-empty Gist (e.g. one an empty browser overwrote).
+      if (lSize > 20 && rSize < lSize * 0.5 && confirm(
+        `Your synced Gist has much less data than this browser (${rSize} vs ${lSize} entries). Another browser may have overwritten it.\n\n` +
+        `OK: keep this browser's data and upload it to the Gist (recommended)\nCancel: replace this browser's data with the Gist copy`)) {
+        markLocalChange();
+        await gistPush();
+        return false;
+      }
+      unpackAllData(content);
+      syncChecked = true;
+      refreshVisible();
+      setSyncState('ok', 'Synced');
+      return true;
+    }
+
+    syncChecked = true;
+    if (hasUnsynced() || !syncCfg.lastSync) {
+      // This browser has edits the Gist doesn't. Guard against an almost-empty browser wiping a full Gist.
+      if (rSize > 20 && lSize < rSize * 0.5 && confirm(
+        `This browser has much less data than your synced Gist (${lSize} vs ${rSize} entries).\n\n` +
+        `OK: load the Gist data into this browser (recommended)\nCancel: upload this browser's data and replace the Gist`)) {
+        unpackAllData(content);
+        refreshVisible();
+        setSyncState('ok', 'Synced');
+        return true;
+      }
+      await gistPush();
+    } else {
+      setSyncState('ok', 'Up to date');
+    }
+    return false;
+  } catch (e) {
+    setSyncState('error', e.message);
+    if (manual) throw e;
+    return false;
+  }
+}
+
+// Save a few seconds after each edit, instead of only when leaving the page.
+function scheduleAutoPush() {
+  if (!syncBooted || !syncOn()) return;
+  clearTimeout(pushTimer);
+  setSyncState('pending');
+  pushTimer = setTimeout(() => {
+    if (syncChecked) gistPush().catch(() => {});
+    else autoSync();
+  }, 4000);
+}
+
+// Last-chance save when the page is hidden. Only if there is something new to send:
+// a browser with nothing new must never overwrite the Gist.
+function autoSyncOnHide() {
+  if (!syncOn() || !syncChecked || !hasUnsynced()) return;
+  clearTimeout(pushTimer);
+  const startedAt = new Date().toISOString();
+  const body = JSON.stringify({ files: { [GIST_FILENAME]: { content: packAllData() } } });
+  fetch(`https://api.github.com/gists/${syncCfg.gistId}`, {
+    method: 'PATCH', headers: gistHeaders(true), body,
+    keepalive: body.length < 60000, // browsers reject keepalive bodies over 64 KB
+  }).then(r => { if (r.ok) { syncCfg.lastSync = startedAt; syncCfgSave(); } }).catch(() => {});
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') autoSyncOnHide();
+  else if (syncBooted) autoSync();
+});
+window.addEventListener('online', () => { if (syncBooted) autoSync(); });
+
+function restoreBackup() {
+  let b;
+  try { b = JSON.parse(localStorage.getItem(BACKUP_KEY) || 'null'); } catch {}
+  if (!b) return;
+  if (!confirm(`Restore this browser's data from ${new Date(b.savedAt).toLocaleString()} (${b.reason})?\n\nThe restored data will then be uploaded to your Gist.`)) return;
+  const d = JSON.parse(b.data);
+  db = d.stt_v1 || {}; todos = d.stt_todos || {}; customTasks = d.stt_custom || {};
+  if (d.stt_config?.defaultClients) config = d.stt_config;
+  dbSave(false); todosSave(false); customSave(false); configSave(false);
+  markLocalChange(); undoReset();
+  refreshVisible();
+}
+
+function renderSyncPanel() {
+  const panel = document.getElementById('syncPanel');
+  panel.className = 'settings-panel';
+  panel.innerHTML = '';
+
+  const h2 = document.createElement('h2'); h2.textContent = 'Cross-Device Sync'; panel.appendChild(h2);
+  const desc = document.createElement('p'); desc.className = 'settings-desc';
+  desc.innerHTML = 'Sync all data to a private GitHub Gist. Requires a GitHub account and a Personal Access Token with the <strong>gist</strong> scope. Set this up on each device using the same token and Gist ID.';
+  panel.appendChild(desc);
+
+  // Token field
+  const tokLbl = document.createElement('label'); tokLbl.className = 'sync-field-lbl';
+  tokLbl.textContent = 'GitHub Personal Access Token';
+  const tokInp = document.createElement('input'); tokInp.type = 'password';
+  tokInp.className = 'settings-text-inp'; tokInp.placeholder = 'ghp_…'; tokInp.value = syncCfg.token;
+  tokInp.oninput = () => { syncCfg.token = tokInp.value.trim(); syncCfgSave(); };
+  tokInp.onchange = () => connectIfReady();
+  tokLbl.appendChild(tokInp); panel.appendChild(tokLbl);
+
+  // Gist ID field
+  const gistLbl = document.createElement('label'); gistLbl.className = 'sync-field-lbl';
+  gistLbl.textContent = 'Gist ID (auto-filled after first push — copy this to other devices)';
+  const gistInp = document.createElement('input'); gistInp.type = 'text';
+  gistInp.className = 'settings-text-inp'; gistInp.placeholder = 'Leave blank to create a new Gist'; gistInp.value = syncCfg.gistId;
+  gistInp.oninput = () => { syncCfg.gistId = gistInp.value.trim(); syncCfgSave(); };
+  gistInp.onchange = () => connectIfReady();
+  // As soon as both fields are filled in, compare with the Gist (a new browser downloads your data).
+  const connectIfReady = async () => {
+    if (!syncCfg.token || !syncCfg.gistId || connectBusy) return;
+    connectBusy = true;
+    statusEl.textContent = 'Checking Gist…'; statusEl.className = 'sync-status';
+    // A download re-renders this panel, so write to whichever status line is current.
+    const show = (text, cls) => { const el = document.querySelector('#syncPanel .sync-status') || statusEl; el.textContent = text; el.className = `sync-status ${cls}`; };
+    try {
+      const pulled = await autoSync({ manual: true });
+      show(pulled ? 'Connected. Your data was downloaded from the Gist.' : 'Connected. This browser is in sync.', 'sync-ok');
+    } catch (e) {
+      show(`Couldn't connect: ${e.message}`, 'sync-err');
+    } finally { connectBusy = false; }
+  };
+  gistLbl.appendChild(gistInp); panel.appendChild(gistLbl);
+
+  // Status line
+  const statusEl = document.createElement('p'); statusEl.className = 'sync-status';
+  statusEl.textContent = syncError ? `Last sync failed: ${syncError}` : syncCfg.lastSync ? `Last synced: ${new Date(syncCfg.lastSync).toLocaleString()}` : '';
+  if (syncError) statusEl.className = 'sync-status sync-err';
+
+  // Buttons
+  const btnRow = document.createElement('div'); btnRow.className = 'settings-actions'; btnRow.style.marginTop = '12px';
+
+  const pushBtn = document.createElement('button'); pushBtn.className = 'ctrl-btn primary'; pushBtn.textContent = '↑ Push to Gist';
+  pushBtn.onclick = async () => {
+    pushBtn.disabled = pullBtn.disabled = true;
+    statusEl.textContent = 'Pushing…'; statusEl.className = 'sync-status';
+    try {
+      const id = await gistPush();
+      gistInp.value = id;
+      statusEl.textContent = `Pushed. Gist ID: ${id}  |  ${new Date(syncCfg.lastSync).toLocaleString()}`;
+      statusEl.className = 'sync-status sync-ok';
+    } catch (e) {
+      statusEl.textContent = `Push failed: ${e.message}`;
+      statusEl.className = 'sync-status sync-err';
+    }
+    pushBtn.disabled = pullBtn.disabled = false;
+  };
+
+  const pullBtn = document.createElement('button'); pullBtn.className = 'ctrl-btn'; pullBtn.textContent = '↓ Pull from Gist';
+  pullBtn.onclick = async () => {
+    if (!confirm('Pull from Gist? This will replace your local data with the remote version.')) return;
+    pushBtn.disabled = pullBtn.disabled = true;
+    statusEl.textContent = 'Pulling…'; statusEl.className = 'sync-status';
+    try {
+      await gistPull();
+      statusEl.textContent = `Pulled successfully  |  ${new Date(syncCfg.lastSync).toLocaleString()}`;
+      statusEl.className = 'sync-status sync-ok';
+      refreshVisible();
+    } catch (e) {
+      statusEl.textContent = `Pull failed: ${e.message}`;
+      statusEl.className = 'sync-status sync-err';
+    }
+    pushBtn.disabled = pullBtn.disabled = false;
+  };
+
+  btnRow.appendChild(pushBtn); btnRow.appendChild(pullBtn);
+  panel.appendChild(btnRow); panel.appendChild(statusEl);
+
+  // Auto-sync toggle
+  const autoRow = document.createElement('label');
+  autoRow.style.cssText = 'display:flex; align-items:center; gap:8px; margin-top:14px; font-size:12px; color:#555; cursor:pointer;';
+  const autoCb = document.createElement('input'); autoCb.type = 'checkbox'; autoCb.checked = syncCfg.autoSync;
+  autoCb.style.cssText = 'accent-color:#1b3a5c; width:15px; height:15px;';
+  autoCb.onchange = () => { syncCfg.autoSync = autoCb.checked; syncCfgSave(); };
+  autoRow.appendChild(autoCb);
+  autoRow.appendChild(document.createTextNode('Auto-sync: download newer data when opened, save a few seconds after each change'));
+  panel.appendChild(autoRow);
+
+  // Safety net: data replaced by a sync can be brought back
+  let backup = null;
+  try { backup = JSON.parse(localStorage.getItem(BACKUP_KEY) || 'null'); } catch {}
+  if (backup) {
+    const row = document.createElement('div');
+    row.style.cssText = 'margin-top:14px; padding-top:12px; border-top:1px solid #f0f0f0; display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:11px; color:#888;';
+    const btn = document.createElement('button'); btn.className = 'ctrl-btn'; btn.textContent = '↺ Restore previous data';
+    btn.onclick = restoreBackup;
+    row.appendChild(btn);
+    row.appendChild(document.createTextNode(`This browser's data from ${new Date(backup.savedAt).toLocaleString()}, saved ${backup.reason}.`));
+    panel.appendChild(row);
+  }
+}
+
+// ── Event Delegation ─────────────────────────────────────────
+
+document.getElementById('thead').addEventListener('click', e => {
+  const btn = e.target.closest('.rm-btn'); if (btn) removeClient(+btn.dataset.i);
+});
+
+// ── Reorder client columns by dragging their headers ─────────
+// Mouse: drag a header sideways. Touch: press and hold a header, then drag. Keyboard: Alt+← / Alt+→ on a header.
+// The order is saved with the day, and new days start from the most recent day's order.
+function moveColumn(from, to, refocus) {
+  const date = currentDate, day = getDay(date), before = [...day.clients];
+  if (from === to || from < 0 || to < 0 || from >= before.length || to >= before.length) return;
+  const [name] = day.clients.splice(from, 1); day.clients.splice(to, 0, name);
+  // Later days nobody has logged on yet (e.g. tomorrow, already created) follow the new order.
+  const sameSet = c => c.length === before.length && [...c].sort().join('\n') === [...before].sort().join('\n');
+  const followed = Object.keys(db).filter(k => k > date && !Object.keys(db[k].blocks).length && sameSet(db[k].clients));
+  const oldOrders = followed.map(k => [k, db[k].clients]);
+  followed.forEach(k => { db[k].clients = [...day.clients]; });
+  dbSave(); renderAll();
+  if (refocus) document.querySelectorAll('#thead th.client-hdr')[to]?.focus();
+  toast(`Moved ${name}`, () => {
+    db[date].clients = before; oldOrders.forEach(([k, c]) => { if (db[k]) db[k].clients = c; }); dbSave();
+    if (currentDate === date) renderAll();
+  });
+}
+
+(function initColumnDrag() {
+  const thead = document.getElementById('thead'), wrap = document.getElementById('tableWrap');
+  let st = null, ghost = null, bar = null, raf = 0;
+  const headers = () => [...thead.querySelectorAll('th.client-hdr')];
+
+  // Which slot among the *other* columns the pointer is over (0 = before the first one)
+  function slotAt(x) { return headers().filter((_, i) => i !== st.from).filter(th => { const r = th.getBoundingClientRect(); return x > r.left + r.width / 2; }).length; }
+
+  function place(x) {
+    st.x = x;
+    if (headers().length < 2) return;
+    const others = headers().filter((_, i) => i !== st.from);
+    st.to = slotAt(x);
+    ghost.style.left = `${x}px`;
+    const top = headers()[0].getBoundingClientRect().top;   // the header cells stay pinned while the grid scrolls; the <thead> box doesn't
+    ghost.style.top = `${top + 4}px`;
+    const edge = st.to < others.length ? others[st.to].getBoundingClientRect().left : others[others.length - 1].getBoundingClientRect().right;
+    bar.style.left = `${edge}px`; bar.style.top = `${top}px`;
+    bar.style.height = `${Math.max(40, Math.min(innerHeight, wrap.getBoundingClientRect().bottom) - top)}px`;
+  }
+
+  function autoScroll() {
+    if (!st || !st.started) return;
+    const wr = wrap.getBoundingClientRect(), timeW = thead.querySelector('.time-hdr').offsetWidth, zone = 56;
+    const l = wr.left + timeW + zone, r = wr.right - zone;
+    let v = 0;
+    if (st.x < l) v = -Math.min(1, (l - st.x) / zone) * 18;
+    else if (st.x > r) v = Math.min(1, (st.x - r) / zone) * 18;
+    if (v) { wrap.scrollLeft += v; place(st.x); }
+    raf = requestAnimationFrame(autoScroll);
+  }
+
+  function begin(x) {
+    const th = headers()[st.from];
+    if (headers().length < 2 || !th) { st = null; return; }
+    st.started = true; hidePopover();
+    th.classList.add('col-lifted');
+    document.querySelectorAll(`#tbody td[data-ci="${st.from}"]`).forEach(c => c.classList.add('col-src'));
+    document.body.classList.add('col-reordering');
+    ghost = Object.assign(document.createElement('div'), { id: 'colGhost', textContent: th.querySelector('.hdr-name').textContent });
+    bar = Object.assign(document.createElement('div'), { id: 'colDropBar' });
+    document.body.append(ghost, bar);
+    place(x); raf = requestAnimationFrame(autoScroll);
+  }
+
+  function end(commit) {
+    const s = st; st = null;
+    if (!s) return;
+    clearTimeout(s.timer); cancelAnimationFrame(raf);
+    document.removeEventListener('mousemove', onMouseMove); document.removeEventListener('mouseup', onMouseUp);
+    if (!s.started) return;
+    ghost?.remove(); bar?.remove(); ghost = bar = null;
+    document.body.classList.remove('col-reordering');
+    document.querySelectorAll('#thead th.col-lifted').forEach(t => t.classList.remove('col-lifted'));
+    document.querySelectorAll('#tbody td.col-src').forEach(c => c.classList.remove('col-src'));
+    if (commit && s.to !== s.from) moveColumn(s.from, s.to);
+  }
+
+  // Mouse
+  function onMouseMove(e) {
+    if (!st) return;
+    if (!st.started && Math.abs(e.clientX - st.x0) > 5) begin(e.clientX);
+    if (st?.started) place(e.clientX);
+  }
+  function onMouseUp() { end(true); }
+  thead.addEventListener('mousedown', e => {
+    const th = e.target.closest('th.client-hdr');
+    if (!th || e.button !== 0 || e.target.closest('.rm-btn')) return;
+    e.preventDefault();
+    st = { from: +th.dataset.i, x0: e.clientX, x: e.clientX, started: false };
+    document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp);
+  });
+
+  // Touch: a plain swipe still scrolls the grid; press and hold for a moment to pick the column up
+  thead.addEventListener('touchstart', e => {
+    const th = e.target.closest('th.client-hdr');
+    if (!th || e.touches.length !== 1 || e.target.closest('.rm-btn')) return;
+    const t = e.touches[0];
+    st = { from: +th.dataset.i, touch: true, x0: t.clientX, y0: t.clientY, x: t.clientX, started: false };
+    st.timer = setTimeout(() => { if (st && !st.started) { begin(st.x); navigator.vibrate?.(10); } }, 350);
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!st || !st.touch) return;
+    const t = e.touches[0];
+    if (!st.started) {
+      st.x = t.clientX;
+      if (Math.abs(t.clientX - st.x0) + Math.abs(t.clientY - st.y0) > 10) { clearTimeout(st.timer); st = null; }
+      return;
+    }
+    e.preventDefault(); place(t.clientX);
+  }, { passive: false });
+  document.addEventListener('touchend', () => { if (st && st.touch) end(true); });
+  document.addEventListener('touchcancel', () => { if (st && st.touch) end(false); });
+  thead.addEventListener('contextmenu', e => { if (st) e.preventDefault(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && st && st.started) end(false); }, true);
+
+  // Keyboard
+  thead.addEventListener('keydown', e => {
+    const th = e.target.closest('th.client-hdr');
+    if (!th || !e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault();
+    const i = +th.dataset.i;
+    moveColumn(i, i + (e.key === 'ArrowLeft' ? -1 : 1), true);
+  });
+})();
+
+// ── Reorder the monthly burn rate boxes ──────────────────────
+// Same gestures as the columns: drag with the mouse, press-and-hold on touch, Alt+arrows on the keyboard.
+// The order lives in the burn rate groups list, so Settings and the To-Do tabs follow it too.
+function moveBurn(from, to, refocus) {
+  const list = config.burnRates;
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return;
+  const [g] = list.splice(from, 1); list.splice(to, 0, g);
+  configSave(); renderBurnRate();
+  if (refocus) document.querySelectorAll('#burnSection .burn-card')[to]?.focus();
+  toast(`Moved ${g.label}`, () => {                       // undo: put that same group back where it was
+    const cur = config.burnRates, i = cur.findIndex(x => g.id ? x.id === g.id : x.label === g.label);
+    if (i === -1) return;
+    const [back] = cur.splice(i, 1); cur.splice(Math.min(from, cur.length), 0, back);
+    configSave(); renderBurnRate();
+  });
+}
+
+(function initBurnDrag() {
+  const section = document.getElementById('burnSection');
+  let st = null, ghost = null, bar = null, raf = 0;
+  const cards = () => [...section.querySelectorAll('.burn-card')];
+
+  // Work out where the pointer would drop the card: before or after the nearest other card
+  function target(x, y) {
+    const others = cards().filter((_, i) => i !== st.from);
+    if (!others.length) return null;
+    const rects = others.map(c => c.getBoundingClientRect());
+    const stacked = rects.every(r => Math.abs(r.left - rects[0].left) < 4);   // one column (phones): boxes sit above each other
+    let best = null, bestD = Infinity;
+    rects.forEach((r, k) => {
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const inside = x >= r.left && x <= r.right && y >= r.top - 7 && y <= r.bottom + 7;
+      const d = inside ? 0 : stacked ? Math.abs(y - cy) : Math.hypot(x - cx, (y - cy) * 2);   // in a grid, favour the same row
+      if (d < bestD) { bestD = d; best = { k, r, after: stacked ? y > cy : x > cx }; }
+    });
+    const r = best.r, to = best.k + (best.after ? 1 : 0);
+    return stacked
+      ? { to, left: r.left, top: best.after ? r.bottom : r.top, width: r.width, height: 4, flat: true }
+      : { to, left: best.after ? r.right : r.left, top: r.top, width: 4, height: r.height };
+  }
+
+  function place(x, y) {
+    st.x = x; st.y = y;
+    ghost.style.left = `${x}px`; ghost.style.top = `${y}px`;
+    const t = target(x, y); if (!t) return;
+    st.to = t.to;
+    bar.style.cssText = t.flat   // horizontal bar between stacked boxes, vertical bar between boxes in a row
+      ? `left:${t.left}px; top:${t.top - 2}px; width:${t.width}px; height:4px; margin:0`
+      : `left:${t.left}px; top:${t.top}px; width:4px; height:${t.height}px`;
+  }
+
+  function autoScroll() {
+    if (!st || !st.started) return;
+    const zone = 70; let v = 0;
+    if (st.y < zone) v = -Math.min(1, (zone - st.y) / zone) * 16;
+    else if (st.y > innerHeight - zone) v = Math.min(1, (st.y - (innerHeight - zone)) / zone) * 16;
+    if (v) { window.scrollBy(0, v); place(st.x, st.y); }
+    raf = requestAnimationFrame(autoScroll);
+  }
+
+  function begin(x, y) {
+    st.started = true; hidePopover();
+    const card = cards()[st.from];
+    card.classList.add('burn-lifted');
+    document.body.classList.add('col-reordering');
+    ghost = Object.assign(document.createElement('div'), { id: 'burnGhost', textContent: card.dataset.name });
+    bar = Object.assign(document.createElement('div'), { id: 'burnDropBar' });
+    document.body.append(ghost, bar);
+    place(x, y); raf = requestAnimationFrame(autoScroll);
+  }
+
+  function end(commit) {
+    const s = st; st = null;
+    if (!s) return;
+    clearTimeout(s.timer); cancelAnimationFrame(raf);
+    document.removeEventListener('mousemove', onMouseMove); document.removeEventListener('mouseup', onMouseUp);
+    if (!s.started) return;
+    ghost?.remove(); bar?.remove(); ghost = bar = null;
+    document.body.classList.remove('col-reordering');
+    section.querySelectorAll('.burn-lifted').forEach(c => c.classList.remove('burn-lifted'));
+    if (commit && s.to !== undefined && s.to !== s.from) moveBurn(s.from, s.to);
+  }
+
+  function onMouseMove(e) {
+    if (!st) return;
+    if (!st.started && Math.hypot(e.clientX - st.x0, e.clientY - st.y0) > 5) begin(e.clientX, e.clientY);
+    if (st.started) place(e.clientX, e.clientY);
+  }
+  function onMouseUp() { end(true); }
+  section.addEventListener('mousedown', e => {
+    const card = e.target.closest('.burn-card');
+    if (!card || e.button !== 0) return;
+    e.preventDefault();
+    st = { from: +card.dataset.i, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, started: false };
+    document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp);
+  });
+
+  // Touch: a normal swipe still scrolls the page; press and hold to pick a box up
+  section.addEventListener('touchstart', e => {
+    const card = e.target.closest('.burn-card');
+    if (!card || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    st = { from: +card.dataset.i, touch: true, x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, started: false };
+    st.timer = setTimeout(() => { if (st && !st.started) { begin(st.x, st.y); navigator.vibrate?.(10); } }, 350);
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!st || !st.touch) return;
+    const t = e.touches[0];
+    if (!st.started) {
+      st.x = t.clientX; st.y = t.clientY;
+      if (Math.abs(t.clientX - st.x0) + Math.abs(t.clientY - st.y0) > 10) { clearTimeout(st.timer); st = null; }
+      return;
+    }
+    e.preventDefault(); place(t.clientX, t.clientY);
+  }, { passive: false });
+  document.addEventListener('touchend', () => { if (st && st.touch) end(true); });
+  document.addEventListener('touchcancel', () => { if (st && st.touch) end(false); });
+  section.addEventListener('contextmenu', e => { if (st) e.preventDefault(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && st && st.started) end(false); }, true);
+
+  // Keyboard
+  section.addEventListener('keydown', e => {
+    const card = e.target.closest('.burn-card');
+    if (!card || !e.altKey || !/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+    e.preventDefault();
+    const i = +card.dataset.i;
+    moveBurn(i, i + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1), true);
+  });
+})();
+
+document.getElementById('descRows').addEventListener('input', e => {
+  const ta = e.target.closest('.desc-textarea'); if (!ta) return;
+  const day = getDay(currentDate); const c = day.clients[+ta.dataset.ci];
+  day.descriptions[c] = ta.value; day.descManual[c] = true;
+  ta.classList.remove('auto-mode'); dbSave();
+  const countEl = ta.nextElementSibling;
+  if (countEl) { countEl.textContent = `${ta.value.length}/125`; countEl.className = 'char-count' + (ta.value.length > 125 ? ' over' : ''); }
+  ta.classList.toggle('over-limit', ta.value.length > 125);
+});
+
+document.getElementById('descRows').addEventListener('click', e => {
+  const btn = e.target.closest('.regen-btn'); if (!btn) return;
+  const day = getDay(currentDate); const ci = +btn.dataset.ci; const c = day.clients[ci];
+  day.descManual[c] = false; day.descriptions[c] = generateDesc(c, day); dbSave();
+  const ta = document.querySelector(`#descRows .desc-textarea[data-ci="${ci}"]`);
+  if (ta) {
+    ta.value = day.descriptions[c]; ta.className = 'desc-textarea auto-mode';
+    const ce = ta.nextElementSibling;
+    if (ce) { ce.textContent = `${day.descriptions[c].length}/125`; ce.className = 'char-count' + (day.descriptions[c].length > 125 ? ' over' : ''); }
+    ta.classList.toggle('over-limit', day.descriptions[c].length > 125);
+  }
+});
+
+const TABS = ['home', 'tracker', 'summary', 'todos', 'settings'];
+function activeTab() { return document.querySelector('.app-tab-btn.active')?.dataset.tab; }
+
+function showTab(tab) {
+  hidePopover();
+  document.querySelectorAll('.app-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.toggle('active', el.id === `tab-${tab}`));
+  if (tab === 'home') renderHomeTab();
+  if (tab === 'todos') renderTodosTab();
+  if (tab === 'settings') renderSettings();
+  if (tab === 'summary') featHook('summary');
+  if (tab === 'tracker') markNow();
+  featHook('tabChanged', tab);
+  lsSet('stt_tab', tab);
+}
+
+// Re-render the tracker plus whichever other tab is showing
+function refreshVisible() {
+  renderAll();
+  const tab = activeTab();
+  if (tab === 'home') renderHomeTab();
+  if (tab === 'todos') renderTodosTab();
+  if (tab === 'settings') renderSettings();
+  if (tab === 'summary') featHook('summary');
+}
+
+document.getElementById('appTabBar').addEventListener('click', e => {
+  const btn = e.target.closest('.app-tab-btn'); if (btn) showTab(btn.dataset.tab);
+});
+
+// Range expand/collapse (starts from what's visible, which may already be widened by logged time)
+document.getElementById('earlierBtn').addEventListener('click', () => {
+  const day = getDay(currentDate);
+  rangeStart = Math.max(0, viewRange(day).lo - 60); rangeSave(); updateRangeDisplay(day); renderBody(day);
+});
+document.getElementById('laterBtn').addEventListener('click', () => {
+  const day = getDay(currentDate);
+  rangeEnd = Math.min(1440, viewRange(day).hi + 60); rangeSave(); updateRangeDisplay(day); renderBody(day);
+  graveyardGreeting();
+});
+
+// ── Easter egg: first "Later" click of the day ──────────────────
+// A skeleton arm claws out from under a grave: graveyard.gif plays once, then holds its last frame.
+// Each showing gets a fresh blob URL so the GIF always restarts from its first frame; people who
+// prefer reduced motion get the still of the final pose instead.
+const GRAVEYARD_GIF = 'graveyard.gif', GRAVEYARD_STILL = 'graveyard-final-frame.png';
+const graveyardBlobs = {};
+function graveyardBlob(src) {
+  return graveyardBlobs[src] ||= fetch(src).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); })
+    .catch(e => { delete graveyardBlobs[src]; throw e; });
+}
+const graveyardDue = () => { try { return localStorage.getItem('stt_graveyard') !== todayStr(); } catch { return true; } };
+let graveyardTimer = null, graveyardUrl = null;
+
+async function graveyardGreeting() {
+  if (!graveyardDue() || (window.EGGS && !window.EGGS.enabled())) return;
+  try { lsSet('stt_graveyard', todayStr()); } catch { /* private mode: just show it */ }
+  const el = document.getElementById('graveyardPop');
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Load the picture first so the animation starts as the pop-up appears; if it can't be loaded
+  // (offline and never cached), show the message on its own.
+  let img = null;
+  try {
+    const blob = await graveyardBlob(still ? GRAVEYARD_STILL : GRAVEYARD_GIF);
+    if (graveyardUrl) URL.revokeObjectURL(graveyardUrl);
+    graveyardUrl = URL.createObjectURL(blob);
+    img = Object.assign(new Image(), { alt: '', className: 'gy-img', src: graveyardUrl });
+    await img.decode();
+  } catch { img = null; }
+  const text = Object.assign(document.createElement('div'), { className: 'gy-text', textContent: 'Working the graveyard shift, huh?' });
+  const x = Object.assign(document.createElement('button'), { className: 'gy-x', textContent: '✕', title: 'Dismiss' });
+  x.setAttribute('aria-label', 'Dismiss');
+  el.replaceChildren(...(img ? [img] : []), text, x);
+  el.hidden = false;
+  const hide = () => { clearTimeout(graveyardTimer); el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 350); };
+  el.onclick = hide;
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
+  clearTimeout(graveyardTimer); graveyardTimer = setTimeout(hide, 7000);
+}
+// Fetch the picture quietly ahead of time (only while today's greeting is still unseen) so it appears instantly
+if (graveyardDue()) setTimeout(() => graveyardBlob(GRAVEYARD_GIF).catch(() => {}), 2500);
+document.getElementById('rangeDisplay').addEventListener('click', () => {
+  const day = getDay(currentDate);
+  rangeStart = 8 * 60; rangeEnd = 19 * 60; rangeSave(); updateRangeDisplay(day); renderBody(day);
+});
+
+// Navigation
+function navTo(date) {
+  if (!date) return;
+  hidePopover(); currentDate = date; renderAll();
+  if (activeTab() === 'home') renderHomeTab();
+}
+document.getElementById('prevBtn').onclick = () => navTo(offsetDate(currentDate, -1));
+document.getElementById('nextBtn').onclick = () => navTo(offsetDate(currentDate, 1));
+document.getElementById('todayBtn').onclick = () => navTo(todayStr());
+document.getElementById('dateInput').onchange = e => navTo(e.target.value);
+
+// Keyboard: ← / → change day, T jumps to today, Esc closes the task menu
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { hidePopover(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') navTo(offsetDate(currentDate, -1));
+  else if (e.key === 'ArrowRight') navTo(offsetDate(currentDate, 1));
+  else if (e.key === 't' || e.key === 'T') navTo(todayStr());
+});
+
+// If the app stays open past midnight, roll "today" forward when it's next viewed
+let lastSeenToday = todayStr();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  const t = todayStr();
+  if (t !== lastSeenToday) { if (currentDate === lastSeenToday) navTo(t); lastSeenToday = t; }
+});
+// Keep the "now" tag on the minute (not 60s after page load) and fresh after the tab wakes up
+(function tickNow() { markNow(); eggHook('tick'); setTimeout(tickNow, 60000 - (Date.now() % 60000) + 50); })();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { markNow(); eggHook('tick'); } });
+window.addEventListener('resize', markNow);
+// Re-place the "now" line whenever the grid itself changes size (retro mode, a font finishing loading, rows resizing...),
+// not only once a minute, so it can never be left at an out-of-date position.
+if (window.ResizeObserver) new ResizeObserver(() => markNow()).observe(document.querySelector('#tableWrap table'));
+
+addClientBtn.onclick = openAddClient;
+addClientForm.onsubmit = e => { e.preventDefault(); const name = addClientInp.value.trim(); name ? addClient(name) : closeAddClient(); };
+addClientInp.onkeydown = e => { if (e.key === 'Escape') closeAddClient(); };
+document.getElementById('addClientCancel').onclick = closeAddClient;
+document.getElementById('clearBtn').onclick = clearDay;
+document.getElementById('exportBtn').onclick = exportCSV;
+document.getElementById('jumpSummaryBtn').onclick = () => document.getElementById('descSection').scrollIntoView({ behavior: 'smooth' });
+
+// Settings events
+document.getElementById('addSettingsClientBtn').onclick = () => {
+  const inp = document.getElementById('newClientInp');
+  const name = inp.value.trim();
+  if (!name) { inp.focus(); return; }
+  if (config.defaultClients.some(c => c.toLowerCase() === name.toLowerCase())) { toast(`"${name}" already exists.`); inp.focus(); return; }
+  config.defaultClients.push(name);
+  configSave();
+  inp.value = '';
+  renderSettingsClients();
+  renderSettingsBurnRates();
+};
+
+document.getElementById('newClientInp').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('addSettingsClientBtn').click();
+});
+
+document.getElementById('addBurnRateBtn').onclick = () => {
+  config.burnRates.push({ id: uid(), label: 'New Group', target: 20, clients: [] });
+  configSave();
+  renderSettingsBurnRates();
+};
+
+document.getElementById('applyClientsToTodayBtn').onclick = () => {
+  const day = getDay(currentDate);
+  let added = 0;
+  config.defaultClients.forEach(c => { if (!day.clients.includes(c)) { day.clients.push(c); added++; } });
+  dbSave();
+  if (added) {
+    renderAll();
+    toast(`Added ${added} client${added !== 1 ? 's' : ''} to ${fmtDay(currentDate)}.`);
+  } else {
+    toast(`${fmtDay(currentDate)} already has all default clients.`);
+  }
+};
+
+document.getElementById('applyClientsToAllBtn').onclick = () => {
+  if (!confirm('Add any missing default clients to every tracked day?')) return;
+  let totalAdded = 0;
+  Object.keys(db).forEach(date => {
+    config.defaultClients.forEach(c => { if (!db[date].clients.includes(c)) { db[date].clients.push(c); totalAdded++; } });
+  });
+  dbSave();
+  renderAll();
+  toast(`Done. Added ${totalAdded} client entries across all days.`);
+};
+
+document.getElementById('resetConfigBtn').onclick = () => {
+  if (!confirm('Reset to original default clients and burn rate groups?\n\nYour tracked time data will not be affected.')) return;
+  const keepRecurring = config.recurring;
+  config = buildDefaultConfig();
+  if (keepRecurring) config.recurring = keepRecurring;   // these aren't part of "original defaults"
+  configSave();
+  renderSettings();
+  renderBurnRate();
+};
+
+// ── Quotes ───────────────────────────────────────────────────
+const QUOTES = [
+  "You miss 100% of the time blocks you don't fill in.",
+  "Work smarter, not harder. But also harder.",
+  "It's not called procrastination, it's called async time management.",
+  "Another quarter-hour closer to the weekend.",
+  "Hustle culture is a scam — but those 8 hours won't log themselves.",
+  "Behind every great deliverable is a person who triple-checked the hours.",
+  "If you can dream it, you can schedule it.",
+  "Time is money. This app is free. You're welcome.",
+  "Rise and grind. Or just rise. Grinding is optional.",
+  "The early bird gets the billable hours.",
+  "Done is better than perfect, but billable is better than done.",
+  "Live. Laugh. Log your hours.",
+  "You're not behind, you're just pre-ahead.",
+  "A 0.25 here, a 0.25 there — suddenly you have 8 hours.",
+  "Stay hydrated and log your time.",
+  "Deep work: telling yourself you'll do it in 15 minutes, but make it 4 hours.",
+  "Coffee: the original time-tracking fuel.",
+  "Your future self thanks you for filling this in now.",
+  "Today's to-do list is tomorrow's LinkedIn accomplishment.",
+  "Not all heroes wear capes. Some just hit 8.0 hrs.",
+  "If you're seeing this, just know you're crushing it every day.",
+  // Funny, about logging time
+  "Your calendar says 'busy.' Your timesheet says 'show your work.'",
+  "If it isn't logged, did it even happen? (Yes, but nobody will pay for it.)",
+  "Future you called. They want the 2 PM block filled in.",
+  "Fifteen minutes at a time, like a very slow lottery you always win.",
+  "Nobody ever said 'I wish I'd logged less time.'",
+  "That meeting that could've been an email? Still 0.25.",
+  "Reconstructing your Tuesday from memory on Friday: not a fun hobby.",
+  "Time flies when you're having fun. Time sprints when it's unlogged.",
+  "Squint at your day and the hours add up. Or just log them.",
+  "Somewhere a spreadsheet is waiting for you. Be kind to it.",
+  "Admin: because someone has to do the thing that pays for the thing.",
+  "Coffee is a time-management tool. Prove me wrong.",
+  // Motivational, same dry tone
+  "Progress is just small blocks, stacked consistently.",
+  "You don't have to feel productive to be productive.",
+  "A decent day logged beats a perfect day remembered.",
+  "Take the break. Log the break. (Just kidding, don't log the break.)",
+  "Hard day? Fill in the grid and let the numbers speak for you.",
+  "Small steps, big total.",
+  "Done for today counts as a win too.",
+  "You've survived 100% of your Mondays so far.",
+  "Hours logged: your quiet superpower.",
+  "Be where your hours are.",
+];
+
+// Lines that only make sense on certain days of the week (0 = Sunday ... 6 = Saturday); they join the rotation on those days
+const DAY_QUOTES = {
+  3: ["Halfway through the week. Log it like you mean it."],
+  4: ["The weekend is a deliverable. You're almost there."],
+  5: ["Friday: the last 0.25 of the week.", "The weekend is a deliverable. You're almost there."],
+};
+
+let quoteIdx = Math.floor(Math.random() * QUOTES.length);
+const quoteEl = document.getElementById('quoteDisplay');
+
+const activeQuotes = () => window.EGGS?.quotes?.() || [...QUOTES, ...(DAY_QUOTES[new Date().getDay()] || [])];   // the easter eggs can swap the list for a day
+function showNextQuote(immediate) {
+  if (immediate) {
+    const q = activeQuotes(); quoteEl.textContent = q[quoteIdx % q.length];
+    return;
+  }
+  quoteEl.classList.add('fade');
+  setTimeout(() => {
+    const q = activeQuotes();
+    quoteIdx = (quoteIdx + 1) % q.length;
+    quoteEl.textContent = q[quoteIdx];
+    quoteEl.classList.remove('fade');
+  }, 650);
+}
+
+quoteEl.addEventListener('click', () => showNextQuote(false));
+showNextQuote(true);
+setInterval(() => showNextQuote(false), 12000);
+
+// ── Init ─────────────────────────────────────────────────────
+dbLoad(); syncCfgLoad(); configLoad(); todosLoad(); customLoad(); rangeLoad(); undoReset(); renderAll();
+const savedTab = localStorage.getItem('stt_tab');
+if (TABS.includes(savedTab) && savedTab !== 'tracker') showTab(savedTab);
+scrollToNow();
+syncBooted = true;
+renderSyncBadge();
+setInterval(renderSyncBadge, 60000);
+autoSync();
+</script>
+<script src="easter-eggs.js" defer></script>
+<script src="features.js" defer></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js'));
+  }
+</script>
+</body>
+</html>
