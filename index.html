@@ -786,6 +786,29 @@ function uid() { return Date.now().toString(36) + Math.random().toString(36).sli
 const prefixList = str => String(str || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
 const startsWithAny = (client, str) => prefixList(str).some(p => client.toLowerCase().startsWith(p));
 function showHoursInDesc(client) { return startsWithAny(client, config.descHoursFor); }
+
+// ── Days off: weekends, PTO, holidays, office closures, sick days ──
+// config.offDays = { 'YYYY-MM-DD': { type, note? } }. Weekends are off automatically; type 'work' turns a weekend into a working day.
+// A day off does not count as an available working day for burn-rate pacing, but time can still be logged on it (and still counts as hours).
+const OFF_TYPES = { pto: 'PTO / vacation', holiday: 'Holiday', closure: 'Office closure', sick: 'Sick day', other: 'Other day off' };
+function dayKind(date) {
+  const m = (config.offDays || {})[date];
+  if (m && m.type === 'work') return { off: false, type: 'work', label: 'Working day (override)', note: m.note || '' };
+  if (m && OFF_TYPES[m.type]) return { off: true, type: m.type, label: OFF_TYPES[m.type], note: m.note || '' };
+  const dow = new Date(date + 'T12:00:00').getDay();
+  return dow === 0 || dow === 6 ? { off: true, type: 'weekend', label: 'Weekend', note: '' } : { off: false, type: 'normal', label: 'Working day', note: '' };
+}
+const isWorkday = date => !dayKind(date).off;
+// Mark every date from..to (inclusive). type '' or 'normal' clears a mark; 'work' on a weekday and 'weekend' on a weekend are the default, so they clear too.
+function setDayKinds(from, to, type, note) {
+  const od = config.offDays = isObj(config.offDays) ? config.offDays : {};
+  for (let d = from; d <= to; d = offsetDate(d, 1)) {
+    const dow = new Date(d + 'T12:00:00').getDay(), weekend = dow === 0 || dow === 6;
+    if (!type || type === 'normal' || (type === 'work' && !weekend) || (type === 'weekend' && weekend)) delete od[d];
+    else if (type === 'work' || OFF_TYPES[type]) od[d] = note ? { type, note } : { type };
+  }
+  configSave();
+}
 function fmtHrs(h) { return String(+(h.toFixed(2))); }
 
 function fmtRange(mins) {
@@ -836,6 +859,12 @@ function cleanConfig(c) {
   if (typeof c.descHoursFor !== 'string') delete c.descHoursFor;
   if (!Array.isArray(c.todoCombine)) delete c.todoCombine;
   else c.todoCombine = c.todoCombine.filter(r => isObj(r) && typeof r.name === 'string' && r.name.trim() && typeof r.prefixes === 'string');
+  if (!isObj(c.offDays)) delete c.offDays;
+  else Object.keys(c.offDays).forEach(d => {
+    const m = c.offDays[d];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !isObj(m) || !(m.type === 'work' || OFF_TYPES[m.type])) delete c.offDays[d];
+    else if (typeof m.note !== 'string') delete m.note;
+  });
   if (!Array.isArray(c.recurring)) delete c.recurring;
   else {
     c.recurring = c.recurring.filter(r => isObj(r) && r.id && typeof r.client === 'string' && /^\d\d:\d\d$/.test(r.start) && /^\d\d:\d\d$/.test(r.end));
@@ -1218,15 +1247,14 @@ function calcMonthlyHours() {
   return config.burnRates.map((r, i) => ({ ...r, hours: hours[i], before: before[i], today: todayH[i] }));
 }
 
-// Working days (Mon-Fri) in the viewed month, how many are finished (before today), and whether today is one.
+// Working days (weekdays that aren't marked off, plus any weekend marked as worked) in the viewed month, how many are finished (before today), and whether today is one.
 function monthWorkdays() {
   const d = new Date(currentDate + 'T12:00:00'), y = d.getFullYear(), m = d.getMonth(), today = todayStr();
   let total = 0, done = 0, todayWork = false;
   for (let i = 1, n = new Date(y, m + 1, 0).getDate(); i <= n; i++) {
-    const dt = new Date(y, m, i, 12), wd = dt.getDay();
-    if (wd === 0 || wd === 6) continue;
+    const ds = dateStr(new Date(y, m, i, 12));
+    if (!isWorkday(ds)) continue;   // weekends and marked days off don't count
     total++;
-    const ds = dateStr(dt);
     if (ds < today) done++; else if (ds === today) todayWork = true;
   }
   return { total, done, todayWork };
@@ -1463,9 +1491,14 @@ function refreshCells(day) {
 
 function updateTotalDisplay(day) {
   const { grand } = calcTotals(day);
-  const el = document.getElementById('totalDisplay');
+  const el = document.getElementById('totalDisplay'), fill = document.getElementById('totalFill'), kind = dayKind(currentDate);
+  if (kind.off) {   // no 8-hour goal on a day off; anything logged still shows
+    const short = { weekend: 'Weekend', pto: 'PTO', holiday: 'Holiday', closure: 'Closed', sick: 'Sick day', other: 'Day off' }[kind.type] || 'Day off';
+    el.textContent = grand > 0 ? `${grand.toFixed(2)} hrs · ${short}` : short; el.className = '';
+    fill.style.width = '0'; fill.classList.remove('done');
+    return;
+  }
   el.textContent = `${grand.toFixed(2)} / 8.0 hrs`; el.className = grand >= 8 ? 'done' : '';
-  const fill = document.getElementById('totalFill');
   fill.style.width = `${Math.min(100, grand / 8 * 100)}%`; fill.classList.toggle('done', grand >= 8);
 }
 

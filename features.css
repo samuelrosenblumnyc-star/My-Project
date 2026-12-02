@@ -148,3 +148,12 @@ table.sum-grid { border-collapse: separate; border-spacing: 0; font-size: 12px; 
 .bar-stack i { transition: opacity .12s, filter .12s; }
 .bar-stack i:hover { filter: brightness(1.15); box-shadow: inset 0 0 0 2px rgba(255,255,255,.85), inset 0 0 0 3px rgba(0,0,0,.25); }
 .bars:has(.bar-stack i:hover) .bar-stack i:not(:hover) { opacity: .5; }
+
+/* ── Days off ── */
+#offStrip { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 7px 16px; font-size: 12px; background: #eef6ff; border-bottom: 1px solid #bfdbfe; color: #1e3a8a; }
+#offStrip[hidden] { display: none; }
+#offStrip.off-sick { background: #fdf2f8; border-bottom-color: #fbcfe8; color: #831843; }
+#offStrip.off-holiday { background: #f0fdf4; border-bottom-color: #bbf7d0; color: #14532d; }
+#offStrip.off-work { background: #fff7ed; border-bottom-color: #fed7aa; color: #7c2d12; }
+.off-tag { font-size: 9px; font-weight: bold; color: #2563eb; text-transform: uppercase; letter-spacing: .03em; margin-top: 1px; }
+@media (max-width: 640px) { #offStrip { padding: 7px 10px; } }
