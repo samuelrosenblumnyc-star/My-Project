@@ -161,3 +161,8 @@ html[data-theme="dark"] [style*="color:#555"], html[data-theme="dark"] [style*="
 html[data-theme="dark"] #taskPopover button[style*="rgb(243, 244, 246)"], html[data-theme="dark"] #taskPopover button[style*="f3f4f6"] { background: #2a3647 !important; border-color: #3a4658 !important; color: #e5e9f0 !important; }
 html[data-theme="dark"] #settingsSection [style*="rgb(240, 240, 240)"], html[data-theme="dark"] #settingsSection [style*="#f0f0f0"] { border-top-color: #2a3544 !important; }
 html[data-theme="dark"] .add-task-row { border-bottom-color: #2a3544; }
+html[data-theme="dark"] #offStrip { background: #15263c; border-bottom-color: #25446b; color: #bcd4f5; }
+html[data-theme="dark"] #offStrip.off-sick { background: #3a1830; border-bottom-color: #6b2a56; color: #f9c4e1; }
+html[data-theme="dark"] #offStrip.off-holiday { background: #14301f; border-bottom-color: #25573a; color: #bbf0cd; }
+html[data-theme="dark"] #offStrip.off-work { background: #3a2412; border-bottom-color: #6b4521; color: #fcd9b0; }
+html[data-theme="dark"] .off-tag { color: #8dbbff; }
