@@ -1228,13 +1228,14 @@ function autoFillDescs(day) {
 }
 
 // Uses config.burnRates — no hardcoded groups.
-// hours = whole month, every day (time logged on a weekend, PTO, holiday... still counts here);
-// before / today = hours on WORKING days only, before today / today (this is what pacing uses, so days off stay out of it);
-// offHours = hours logged on days off.
+// hours = whole month, every day (time logged on a weekend, PTO, holiday... counts);
+// before = hours on every day before today (what the pace compares against the target, days off included);
+// beforeWork = the same for working days only (used to project the rest of the month, since days off aren't expected to repeat);
+// today = hours logged today; offHours = hours logged on days off.
 function calcMonthlyHours() {
   const d = new Date(currentDate + 'T12:00:00');
   const prefix = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`, today = todayStr();
-  const hours = config.burnRates.map(() => 0), before = config.burnRates.map(() => 0), todayH = config.burnRates.map(() => 0), offH = config.burnRates.map(() => 0);
+  const hours = config.burnRates.map(() => 0), before = config.burnRates.map(() => 0), beforeWork = config.burnRates.map(() => 0), todayH = config.burnRates.map(() => 0), offH = config.burnRates.map(() => 0);
   Object.keys(db).forEach(date => {
     if (!date.startsWith(prefix)) return;
     const off = !isWorkday(date);
@@ -1244,12 +1245,12 @@ function calcMonthlyHours() {
         if (!r.clients.includes(c)) return;
         hours[i] += 0.25;
         if (off) offH[i] += 0.25;
-        else if (date < today) before[i] += 0.25;
+        if (date < today) { before[i] += 0.25; if (!off) beforeWork[i] += 0.25; }
         else if (date === today) todayH[i] += 0.25;
       });
     });
   });
-  return config.burnRates.map((r, i) => ({ ...r, hours: hours[i], before: before[i], today: todayH[i], offHours: offH[i] }));
+  return config.burnRates.map((r, i) => ({ ...r, hours: hours[i], before: before[i], beforeWork: beforeWork[i], today: todayH[i], offHours: offH[i] }));
 }
 
 // Working days (weekdays that aren't marked off, plus any weekend marked as worked) in the viewed month, how many are finished (before today), and whether today is one.
@@ -1265,15 +1266,15 @@ function monthWorkdays() {
   return { total, done, todayWork };
 }
 
-// How a group is doing against its monthly target, from the working days so far. Only working days feed the pace
-// (their hours against their share of the target), so a day off neither helps nor hurts it; total hours, the bar and
-// the month-end projection still include everything logged, days off included.
+// How a group is doing against its monthly target. Every hour logged counts, including time worked on a weekend, PTO
+// day, holiday or closure, so working a day off helps you catch up. What days off change is the EXPECTATION: they aren't
+// counted as available working days, so they don't make you look behind.
 function burnPacing(g, wd) {
-  const { hours, before, target } = g;
+  const { hours, before, beforeWork, target } = g;
   const expected = wd.total ? target * wd.done / wd.total : 0;
   let projected = null;
   if (wd.done > 0 && wd.total) {
-    const rate = before / wd.done, left = wd.total - wd.done - (wd.todayWork ? 1 : 0);
+    const rate = beforeWork / wd.done, left = wd.total - wd.done - (wd.todayWork ? 1 : 0);
     projected = hours + rate * Math.max(0, left) + (wd.todayWork ? Math.max(0, rate - g.today) : 0);
   }
   const diff = Math.round((before - expected) * 4) / 4;
@@ -1485,7 +1486,7 @@ function renderBurnRate() {
     }
     if (g.offHours > 0) {
       const note = document.createElement('div'); note.className = 'burn-proj';
-      note.textContent = `Includes ${fmtHrs(g.offHours)}h on days off (not counted in pace)`;
+      note.textContent = `Includes ${fmtHrs(g.offHours)}h worked on days off`;
       card.appendChild(note);
     }
     grid.appendChild(card);
