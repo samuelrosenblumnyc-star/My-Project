@@ -6,6 +6,20 @@ const cfg = { defaultClients: ['Alpha', 'Bravo'], burnRates: [{ id: 'g', label: 
   const b = await launch(); let p;
   const wd = () => p.evaluate(() => monthWorkdays());
   const go = d => p.evaluate(d => navTo(d), d);
+  console.log('Hours on days off count in the total but not in the pace');
+  const slots = (hh, n, c) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${String(hh + Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`, { client: c, taskId: null }]));
+  const dd = (blocks) => ({ clients: ['Alpha', 'Bravo'], blocks, descriptions: {}, descManual: {} });
+  p = await boot(b, { store: { stt_v1: { '2026-10-26': dd(slots(9, 8, 'Alpha')), '2026-10-24': dd(slots(9, 32, 'Alpha')) }, stt_config: cfg } });   // Mon 26: 2 h (workday); Sat 24: 8 h (weekend)
+  const card = (await p.textContent('.burn-card')).replace(/\s+/g, ' ');
+  ok(/10 \/ 40 hrs/.test(card), 'the burn total counts everything: 2h on a workday + 8h on a Saturday = 10h');
+  ok(/32\.5h behind pace/.test(card), 'but the pace uses working days only: 2h against 34.5h expected = 32.5h behind (not 24.5h)');
+  ok(/Includes 8h on days off \(not counted in pace\)/.test(card), 'a note says how much came from days off');
+  ok(/~10h by month end/.test(card), 'the projection adds the working-day rate only to the real total: ' + card.slice(-70));
+  await p.evaluate(() => { config.offDays = { '2026-10-26': { type: 'pto' } }; configSave(); renderAll(); });
+  const c2 = (await p.textContent('.burn-card')).replace(/\s+/g, ' ');
+  ok(/10 \/ 40 hrs/.test(c2) && /Includes 10h on days off/.test(c2) && /(on pace|behind pace)/.test(c2), 'marking that Monday as PTO moves its 2h to "days off" too, and the total stays 10h');
+  ok((await wd()).total === 21 && (await wd()).done === 18, 'and the month has one fewer working day');
+  await p.ctx.close();
   console.log('Weekends and the day-type button');
   p = await boot(b, { store: { stt_v1: { [T]: day({}, ['Alpha', 'Bravo']) }, stt_config: cfg } });
   ok(await p.locator('#offStrip').isHidden() && /Day type/.test(await p.textContent('#dayKindBtn')), 'a normal weekday shows no banner');

@@ -5,7 +5,7 @@ Every edit requested for the time tracker, newest first.
 
 ## Not yet published
 
-(nothing right now)
+- **2026-12-02: Days off no longer affect burn-rate pace, but their hours still count.** Time you log on a weekend, PTO day, holiday, closure or sick day **still counts** in the burn-rate total and bar (e.g. "10 / 40 hrs") and in the month-end projection. The **pace** ("ahead / on pace / behind") now looks only at working days: the hours you logged on working days against the share of the target those days should have produced. So a day off neither makes you look behind (it isn't expected) nor hides being behind on working days (extra hours on a day off don't make up for it in the pace line). Each burn box shows a small note when part of its total came from days off ("Includes 8h on days off (not counted in pace)"). New tests in `tests/11-days-off.js`.
 
 ## Published
 
